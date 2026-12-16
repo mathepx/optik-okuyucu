@@ -54,8 +54,24 @@ function lgsFromNets(key, nets, nat) {
 }
 const lgs = (key, a, neg, nat) => lgsFromNets(key, score(key, a, neg).out.map(o => o.net), nat);
 const nameKey = s => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+const title = s => s.toLocaleLowerCase('tr').replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase('tr'));
+// e-Okul sınıf listesi metni: "S.No  Öğrenci No  Adı  Soyadı  Cinsiyeti" satırları
+function parseClassList(text) {
+  const out = [];
+  for (const ln of String(text).split(/\r?\n/)) {
+    const m = ln.trim().match(/^(\d{1,3})\s+(\d{1,6})\s+(.+?)\s+(Kız|Erkek|KIZ|ERKEK)$/);
+    if (m) out.push({ no: String(+m[2]), name: title(m[3].replace(/\s+/g, ' ')) });
+  }
+  return out;
+}
+const nameFor = (list, no) => { if (!no || !/^\d+$/.test(no)) return ''; const n = String(+no), e = (list || []).find(x => x.no === n); return e ? e.name : '' };
+function uniqueName(rows, name) {
+  const has = n => rows.some(r => nameKey(r.name) === nameKey(n));
+  if (!has(name)) return name;
+  for (let i = 2; ; i++) if (!has(`${name} (${i})`)) return `${name} (${i})`;
+}
 
-const Sinav = { C, W, P, load, save, newExam, score, national, lgs, lgsFromNets, nameKey, empty };
+const Sinav = { C, W, P, load, save, newExam, score, national, lgs, lgsFromNets, nameKey, empty, parseClassList, nameFor, uniqueName };
 root.Sinav = Sinav;
 if (typeof module !== 'undefined') module.exports = { Sinav };
 })(typeof window !== 'undefined' ? window : globalThis);

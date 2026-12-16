@@ -151,6 +151,24 @@ test('lgs: a larger Türkçe SD (user setting) lowers a Türkçe-only score; the
   assert.strictEqual(Sinav.lgs(key, a, true, mean), def);
 });
 
+test('parseClassList reads e-Okul rows: student number → name in title case', () => {
+  const txt = ['T.C.', 'S.No Öğrenci No Adı Soyadı Cinsiyeti', '1 6 AYŞE NUR YILDIZ Kız', '2 12 MEHMET ÇELİK Erkek', '3 105 İPEK ŞAHİN Kız', 'Kız Öğrenci Sayısı : 2'].join('\n');
+  assert.deepStrictEqual(Sinav.parseClassList(txt), [{ no: '6', name: 'Ayşe Nur Yıldız' }, { no: '12', name: 'Mehmet Çelik' }, { no: '105', name: 'İpek Şahin' }]);
+});
+test('nameFor finds a name by sheet number with leading zeros', () => {
+  const list = [{ no: '6', name: 'Ayşe Nur Yıldız' }, { no: '105', name: 'İpek Şahin' }];
+  assert.strictEqual(Sinav.nameFor(list, '00006'), 'Ayşe Nur Yıldız');
+  assert.strictEqual(Sinav.nameFor(list, '00105'), 'İpek Şahin');
+  assert.strictEqual(Sinav.nameFor(list, '00007'), '');
+  assert.strictEqual(Sinav.nameFor(list, ''), '');
+});
+test('nameKey matches names ignoring case and spaces; uniqueName adds (2)', () => {
+  assert.strictEqual(Sinav.nameKey(' Ali  YILMAZ '), Sinav.nameKey('ali yılmaz'));
+  const rows = [{ name: 'Ali Yılmaz' }, { name: 'Ali Yılmaz (2)' }];
+  assert.strictEqual(Sinav.uniqueName(rows, 'ali yılmaz'), 'ali yılmaz (3)');
+  assert.strictEqual(Sinav.uniqueName(rows, 'Veli'), 'Veli');
+});
+
 // ---------------- run ----------------
 (async () => {
   let fail = 0;
