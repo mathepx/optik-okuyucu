@@ -1,0 +1,117 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Optik Okuyucu</title>
+<style>
+:root{--bg:#fafafa;--fg:#1d1d1f;--card:#fff;--ac:#c2185b;--mu:#777;--bd:#ddd;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--fg:#eee;--card:#222226;--mu:#999;--bd:#3a3a40;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17171a;--fg:#eee;--card:#222226;--mu:#999;--bd:#3a3a40;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:12px}
+nav{display:flex;gap:6px;margin-bottom:10px}
+nav button{flex:1}
+button,select,input{font:inherit;color:var(--fg)}
+button{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 10px}
+button.on,button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.mu{color:var(--mu);font-size:13px}
+.g{display:grid;grid-template-columns:24px repeat(6,1fr);gap:3px;text-align:center}
+.g button{padding:6px 0;font-weight:600}
+.w{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--bd);padding:5px 6px;white-space:nowrap;text-align:center}
+td:first-child,th:first-child{text-align:left}
+canvas{width:100%;touch-action:none;border-radius:8px}
+textarea,input[type=text]{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
+.hide{display:none}
+</style></head><body><main>
+<nav><button id="n0" class="on">1 · Anahtar</button><button id="n1">2 · Oku</button><button id="n2">3 · Sonuçlar</button></nav>
+
+<section id="s0"><div class="card"><b>Cevap anahtarı</b>
+<p class="mu">Kutuya dokunarak A→B→C→D→boş değiştir. Boş bırakılan sorular puanlanmaz.</p>
+<div id="kg" class="g"></div></div>
+<div class="card"><b>Anahtarı yükle</b>
+<p class="mu">PDF (metin içeren) ya da yapıştırılan metin: “Türkçe 1-A 2-C …” biçimi okunur. Doldurulmuş bir optik kağıt fotoğrafı için 2. sekmede “Cevap anahtarı” seçip oku.</p>
+<input type="file" id="pf" accept="application/pdf,text/plain"><br><br>
+<textarea id="tx" rows="3" placeholder="Anahtar metnini buraya yapıştır"></textarea><br><br>
+<button id="tb">Metni çözümle</button> <button id="kc">Anahtarı temizle</button> <span id="km" class="mu"></span></div></section>
+
+<section id="s1" class="hide"><div class="card">
+<div style="display:flex;gap:6px;margin-bottom:8px"><button id="m0" class="on">Öğrenci</button><button id="m1">Cevap anahtarı</button></div>
+<input type="file" id="ph" accept="image/*"><p class="mu">Fotoğrafta 4–5–6–7–8. SINIFLAR İÇİN CEVAP ALANI kutusunun dört köşesini kırmızı noktalarla eşleştir, sonra “Oku”.</p>
+<canvas id="cv" width="10" height="10"></canvas><br>
+<button id="rd" class="p">Oku</button> <span id="rm" class="mu"></span>
+<div id="sv" class="hide" style="margin-top:10px"><input type="text" id="nm" placeholder="Öğrenci adı / no"><br><br><button id="sb" class="p">Kaydet</button></div></div></section>
+
+<section id="s2" class="hide"><div class="card">
+<label><input type="checkbox" id="nt" checked> 3 yanlış 1 doğruyu götürür</label><br><br>
+<div class="w"><table id="tb2"></table></div><br>
+<button id="ex">CSV (Excel) indir</button> <button id="cl">Listeyi sil</button></div></section>
+
+<script>
+const C=['Türkçe','Sosyal','Din','İngilizce','Matematik','Fen'],X0=[602,748,894,1041,1222,1368],DX=29,Y0=1483,DY=29.6,BX=558,BY=1313,W=916,H=757,L='ABCD';
+let key=C.map(()=>Array(20).fill('')),rows=[],img=null,pts=[],mode=0,drag=-1,last=null,marks=[],cw=10,f=1;
+try{key=JSON.parse(localStorage.getItem('k'))||key;rows=JSON.parse(localStorage.getItem('r'))||[]}catch(e){}
+const $=i=>document.getElementById(i),sv=()=>{try{localStorage.setItem('k',JSON.stringify(key));localStorage.setItem('r',JSON.stringify(rows))}catch(e){}};
+function tab(i){[0,1,2].forEach(j=>{$('s'+j).classList.toggle('hide',j!=i);$('n'+j).classList.toggle('on',j==i)});if(i==2)res()}
+[0,1,2].forEach(i=>$('n'+i).onclick=()=>tab(i));
+[0,1].forEach(i=>$('m'+i).onclick=()=>{mode=i;$('m0').classList.toggle('on',!i);$('m1').classList.toggle('on',!!i)});
+function kgrid(){let h='<span></span>'+C.map(c=>`<b style="font-size:11px">${c.slice(0,5)}</b>`).join('');
+for(let q=0;q<20;q++){h+=`<b>${q+1}</b>`;for(let c=0;c<6;c++)h+=`<button data-c="${c}" data-q="${q}">${key[c][q]||'·'}</button>`}
+$('kg').innerHTML=h;$('kg').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=+b.dataset.c,q=+b.dataset.q,i=key[c][q]?L.indexOf(key[c][q]):-1;key[c][q]=i>=3?'':L[i+1];b.textContent=key[c][q]||'·';sv()})}
+kgrid();
+function parse(t){let c=0,last=0,hd=false,k=C.map(()=>Array(20).fill('')),m;
+const re=/(T[uü]rk[cç]e|Sosyal|T\.?C\.?\s*[İI]nk|Din|[İI]ngilizce|Matematik|Fen)|(\d{1,2})\s*[-.):=]?\s*([A-Da-d])(?![A-Za-zÇĞİÖŞÜçğıöşü])/gi;
+while(m=re.exec(t)){if(m[1]){const s=m[1].toLowerCase();c=/^t.rk/.test(s)?0:/^(sos|t\.?c)/.test(s)?1:/^din/.test(s)?2:/ngil/.test(s)?3:/^mat/.test(s)?4:5;hd=true;last=0;continue}
+const n=+m[2];if(!hd&&n<=last)c++;last=n;if(c<6&&n>=1&&n<=20)k[c][n-1]=m[3].toUpperCase()}
+key=k;sv();kgrid();$('km').textContent=k.flat().filter(x=>x).length+' cevap okundu — kontrol et'}
+$('tb').onclick=()=>parse($('tx').value);
+$('kc').onclick=()=>{key=C.map(()=>Array(20).fill(''));sv();kgrid()};
+$('pf').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;
+if(fl.type=='text/plain'){parse(await fl.text());return}
+$('km').textContent='PDF okunuyor…';
+try{if(!window.pdfjsLib){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/pdf.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js'}
+const d=await pdfjsLib.getDocument({data:await fl.arrayBuffer()}).promise;let t='';
+for(let p=1;p<=d.numPages;p++){const pg=await d.getPage(p),c=await pg.getTextContent();t+=c.items.map(i=>i.str).join(' ')+'\n'}
+if(t.trim().length<10)$('km').textContent='PDF’de metin yok (taranmış). Optik kağıt fotoğrafı ya da elle giriş kullan.';else{$('tx').value=t;parse(t)}}
+catch(err){$('km').textContent='PDF açılamadı; metni yapıştır ya da elle gir.'}};
+
+/* optik okuma */
+const cv=$('cv'),ctx=cv.getContext('2d');
+$('ph').onchange=e=>{const fl=e.target.files[0];if(!fl)return;$('rm').textContent='Fotoğraf yükleniyor…';const fr=new FileReader();fr.onerror=()=>$('rm').textContent='Fotoğraf okunamadı.';fr.onload=()=>{const im=new Image();im.onerror=()=>$('rm').textContent='Bu görsel açılamadı (JPG/PNG dene).';im.onload=()=>{img=im;cw=Math.min(im.width,900);f=cw/im.width;cv.width=cw;cv.height=im.height*f;
+const q=[[.335,.594],[.885,.594],[.885,.937],[.335,.937]];pts=q.map(([a,b])=>[a*im.width,b*im.height]);marks=[];$('sv').classList.add('hide');$('rm').textContent='';draw()};im.src=fr.result};fr.readAsDataURL(fl)};
+function draw(){if(!img)return;ctx.drawImage(img,0,0,cv.width,cv.height);ctx.lineWidth=2;ctx.strokeStyle='#e91e63';ctx.beginPath();pts.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](p[0]*f,p[1]*f));ctx.closePath();ctx.stroke();
+pts.forEach(p=>{ctx.fillStyle='rgba(233,30,99,.55)';ctx.beginPath();ctx.arc(p[0]*f,p[1]*f,11,0,7);ctx.fill()});
+marks.forEach(m=>{ctx.strokeStyle=m[2]?'#ff9800':'#00c853';ctx.lineWidth=2;ctx.beginPath();ctx.arc(m[0]*f,m[1]*f,7,0,7);ctx.stroke()})}
+const cp=e=>{const r=cv.getBoundingClientRect(),k=cv.width/r.width;return[(e.clientX-r.left)*k/f,(e.clientY-r.top)*k/f]};
+cv.onpointerdown=e=>{if(!img)return;const p=cp(e);let b=-1,bd=1e9;pts.forEach((q,i)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;b=i}});if(bd*f<60){drag=b;cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{if(drag>=0){pts[drag]=cp(e);marks=[];draw()}};
+cv.onpointerup=()=>drag=-1;
+function hom(s,d){const A=[];for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];A.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])}
+for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];for(let r=0;r<8;r++)if(r!=i){const g=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=g*A[i][c]}}
+return A.map((r,i)=>r[8]/r[i]).concat(1)}
+const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+$('rd').onclick=()=>{if(!img){$('rm').textContent='Önce fotoğraf seç.';return}
+const o=document.createElement('canvas');o.width=img.width;o.height=img.height;const g=o.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const D=g.getImageData(0,0,o.width,o.height);
+const h=hom([[0,0],[W,0],[W,H],[0,H]],pts);
+const dk=(x,y,r)=>{let s=0,n=0;for(let a=-r;a<=r;a+=2)for(let b=-r;b<=r;b+=2){if(a*a+b*b>r*r)continue;const px=Math.round(x+a),py=Math.round(y+b);if(px<0||py<0||px>=D.width||py>=D.height)continue;const i=(py*D.width+px)*4;s+=255-(D.data[i]*.3+D.data[i+1]*.59+D.data[i+2]*.11);n++}return n?s/n:0};
+const a0=ap(h,0,0),a1=ap(h,10,0),r=Math.max(3,Math.hypot(a1[0]-a0[0],a1[1]-a0[1])*.6);
+const ans=C.map(()=>Array(20).fill(''));marks=[];let multi=0;
+for(let c=0;c<6;c++)for(let q=0;q<20;q++){const v=[];for(let o=0;o<4;o++){const[x,y]=ap(h,X0[c]+o*DX-BX,Y0+q*DY-BY);v.push([dk(x,y,r),x,y])}
+const mn=Math.min(...v.map(a=>a[0])),on=v.map((a,i)=>[a[0]-mn,i]).filter(a=>a[0]>45);
+if(on.length==1){ans[c][q]=L[on[0][1]];marks.push([v[on[0][1]][1],v[on[0][1]][2],0])}
+else if(on.length>1){ans[c][q]='*';multi++;on.forEach(a=>marks.push([v[a[1]][1],v[a[1]][2],1]))}}
+draw();const n=ans.flat().filter(x=>x&&x!='*').length;
+if(mode==1){key=ans.map(r=>r.map(x=>x=='*'?'':x));sv();kgrid();$('rm').textContent=n+' işaret anahtara aktarıldı (1. sekmede kontrol et)';return}
+last=ans;$('rm').textContent=n+' işaret okundu'+(multi?`, ${multi} çift işaretli (turuncu, boş sayılır)`:'')+'. Yeşil halkaları kontrol et.';$('sv').classList.remove('hide')};
+$('sb').onclick=()=>{if(!last)return;rows.push({n:$('nm').value||'Öğrenci '+(rows.length+1),a:last});$('nm').value='';last=null;sv();$('sv').classList.add('hide');$('rm').textContent='Kaydedildi. Sıradaki kağıdı seç.'};
+
+/* sonuçlar */
+function score(a){const nt=$('nt').checked;let T=0,out=[];C.forEach((_,c)=>{let d=0,y=0,b=0,k=0;for(let q=0;q<20;q++){if(!key[c][q])continue;k++;const v=a[c][q];if(!v||v=='*')b++;else if(v==key[c][q])d++;else y++}
+const net=nt?d-y/3:d;T+=net;out.push({d,y,b,k,net})});return{out,T}}
+function res(){let h='<tr><th>Ad</th>'+C.map(c=>`<th>${c.slice(0,5)}<br><small>D/Y/B</small></th>`).join('')+'<th>Net</th><th></th></tr>';
+rows.forEach((r,i)=>{const s=score(r.a);h+=`<tr><td>${r.n.replace(/</g,'&lt;')}</td>`+s.out.map(o=>o.k?`<td>${o.d}/${o.y}/${o.b}</td>`:'<td>–</td>').join('')+`<td><b>${s.T.toFixed(2)}</b></td><td><button data-i="${i}">✕</button></td>`});
+$('tb2').innerHTML=rows.length?h:'<tr><td>Henüz okunan kağıt yok.</td></tr>';
+$('tb2').querySelectorAll('button').forEach(b=>b.onclick=()=>{rows.splice(+b.dataset.i,1);sv();res()})}
+$('nt').onchange=res;
+$('cl').onclick=()=>{if(confirm('Tüm sonuçlar silinsin mi?')){rows=[];sv();res()}};
+$('ex').onclick=()=>{let t='Ad;'+C.map(c=>c+' D;'+c+' Y;'+c+' B').join(';')+';Net\n';rows.forEach(r=>{const s=score(r.a);t+=r.n+';'+s.out.map(o=>o.d+';'+o.y+';'+o.b).join(';')+';'+s.T.toFixed(2).replace('.',',')+'\n'});
+const u=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='sonuclar.csv';if(window.yerelKaydet)yerelKaydet('sonuclar.csv','\ufeff'+t);else a.click()};
+</script></main><script src="yerel.js"></script></body></html>

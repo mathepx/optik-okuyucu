@@ -1,0 +1,10 @@
+{
+  "appId": "com.mathepx.optikokuyucu",
+  "appName": "Optik Okuyucu",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
+  }
+}
