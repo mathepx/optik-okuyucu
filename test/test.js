@@ -68,8 +68,8 @@ test('bubbled name is read with Turkish letters (form has a 10+10 column AD/SOYA
   assert.strictEqual(r2.name, 'ÇAĞRI GÜLÖZ');
 });
 test('light name letters count (real photos: 0.05–0.09 with a clean column)', () => {
-  const r = Optik.read(sentetik({ ad: 'DEFNE', soyad: 'YILDIRIM', nameGrey: { 1: [100, 0.45], 17: [100, 0.47] }, seed: 34 }));
-  assert.strictEqual(r.name, 'DEFNE YILDIRIM');
+  const r = Optik.read(sentetik({ ad: 'EVRİM', soyad: 'YILDIRIM', nameGrey: { 1: [100, 0.45], 17: [100, 0.47] }, seed: 34 }));
+  assert.strictEqual(r.name, 'EVRİM YILDIRIM');
 });
 test('no bubbled name gives an empty name', () => {
   assert.strictEqual(Optik.read(sentetik({ seed: 33 })).name, '');
