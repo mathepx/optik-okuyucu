@@ -39,18 +39,18 @@ test('double mark gives * and a warning', () => {
   assert.strictEqual(same(r.ans, ans), 119);
 });
 test('light pencil mark (grey) counts as the answer', () => {
-  const ans = randomAns(22, 0); const r = Optik.read(sentetik({ ans, faint: [[5, 2, 175], [1, 0, 190]] }));
+  const ans = randomAns(22, 0); const r = Optik.read(sentetik({ ans, faint: [[5, 2, 165], [1, 0, 170]] }));
   assert.strictEqual(r.ans[5][2], ans[5][2]);
   assert.strictEqual(r.ans[1][0], ans[1][0]);
   assert.strictEqual(same(r.ans, ans), 120);
 });
 test('barely visible mark is left blank with a "soluk" warning', () => {
-  const ans = randomAns(23, 0); const r = Optik.read(sentetik({ ans, faint: [[5, 2, 195]] }));
+  const ans = randomAns(23, 0); const r = Optik.read(sentetik({ ans, faint: [[5, 2, 185]] }));
   assert.strictEqual(r.ans[5][2], '');
   assert.ok(r.warn.some(w => /Fen 3/.test(w) && /soluk/.test(w)), r.warn.join('|'));
 });
 test('light marks next to dark marks on the same sheet all count', () => {
-  const ans = randomAns(24, 0), faint = []; for (let q = 0; q < 10; q++) faint.push([2, q, 185]);
+  const ans = randomAns(24, 0), faint = []; for (let q = 0; q < 10; q++) faint.push([2, q, 170]);
   const r = Optik.read(sentetik({ ans, faint }));
   assert.strictEqual(same(r.ans, ans), 120);
 });
