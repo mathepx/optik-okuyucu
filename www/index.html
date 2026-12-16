@@ -77,7 +77,7 @@ const abs=p=>new URL(p,location.href).href,js=u=>new Promise((ok,no)=>{const s=d
 async function pdfLib(){if(!window.pdfjsLib){await js('vendor/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js'}}
 let ocrW=null;
 async function ocr(src){if(!window.Tesseract)await js('vendor/ocr/tesseract.min.js');
-if(!ocrW)ocrW=await Tesseract.createWorker('tur',1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr/tesseract-core-simd-lstm.wasm.js'),langPath:abs('vendor/ocr'),cacheMethod:'none'});
+if(!ocrW)ocrW=await Tesseract.createWorker('tur',1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr/tesseract-core-simd-lstm.wasm.js'),langPath:abs('vendor/ocr'),gzip:false,cacheMethod:'none'});
 await ocrW.setParameters({tessedit_pageseg_mode:'6'});return ocrFix((await ocrW.recognize(src)).data.text)}
 const ocrFix=t=>t.replace(/(?<!\p{L})([A-D])\1+(?!\p{L})/giu,(_,x)=>x.toUpperCase()); /* OCR: "Cc", "CcC" → C */
 async function toCanvas(fl){const u=URL.createObjectURL(fl);try{const im=new Image();im.src=u;await im.decode();
