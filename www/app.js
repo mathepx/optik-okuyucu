@@ -26,6 +26,7 @@ const camName = n => /^(img|dsc|pxl|photo|scan|screenshot|whatsapp|iog|\d{6,})/i
 function defaultName(it, i) {
   const byNo = Sinav.nameFor(db.sinif, it.r && it.r.no);
   if (byNo) return byNo;
+  if (it.r && it.r.name) return Sinav.title(it.r.name); // kağıttaki AD/SOYAD kabarcıkları
   const base = it.label.replace(/\.[a-z0-9]+$/i, '').replace(/ · s\.\d+$/, '');
   return camName(base) ? `Öğrenci ${exam().rows.length + i + 1}` : base;
 }
@@ -40,6 +41,12 @@ async function sourceImage(it) {
   }
   const u = URL.createObjectURL(it.file);
   try { const im = new Image(); im.src = u; await im.decode(); return im } finally { setTimeout(() => URL.revokeObjectURL(u), 1000) }
+}
+// kağıt fotoğrafın küçük bir kısmını kaplıyorsa kareler 1600 pikselde seçilemeyebilir: bir kez daha büyük oku
+function readImg(img) {
+  let side = 1600, r = Optik.read(Optik.toGray(img, side));
+  if (!r.ok && !/dışında/.test(r.why)) { const r2 = Optik.read(Optik.toGray(img, 2400)); if (r2.ok) { r = r2; side = 2400 } }
+  return { r, side };
 }
 function status(it) {
   if (!it.r) return '<span class="mu">bekliyor…</span>';
@@ -79,7 +86,7 @@ $('ph').onchange = async e => {
     const it = items[i]; if (it.r) continue;
     $('rm').textContent = `${i - start + 1}/${items.length - start} okunuyor…`;
     await new Promise(r => setTimeout(r, 0));
-    try { const g = Optik.toGray(await sourceImage(it), 1600); it.r = Optik.read(g); if (it.r.ok && it.r.kitapcik && it.r.kitapcik !== 'A') it.r.warn.push(`Kitapçık ${it.r.kitapcik}: tek anahtarla puanlanır`) } catch (err) { it.r = { ok: false, why: 'Görsel açılamadı.', warn: [] } }
+    try { const x = readImg(await sourceImage(it)); it.r = x.r; it.side = x.side; if (it.r.ok && it.r.kitapcik && it.r.kitapcik !== 'A') it.r.warn.push(`Kitapçık ${it.r.kitapcik}: tek anahtarla puanlanır`) } catch (err) { it.r = { ok: false, why: 'Görsel açılamadı.', warn: [] } }
     it.name = defaultName(it, i - start); list();
   }
   } finally { $('ph').disabled = false }
@@ -89,7 +96,7 @@ $('ph').onchange = async e => {
 async function readKey(it) {
   $('rm').textContent = 'Anahtar kağıdı okunuyor…';
   try {
-    const r = Optik.read(Optik.toGray(await sourceImage(it), 1600));
+    const r = readImg(await sourceImage(it)).r;
     if (!r.ok) { $('rm').textContent = 'Anahtar okunamadı: ' + r.why; return }
     key = r.ans.map(c => c.map(x => x === '*' ? '' : x)); sv(); kgrid(); setMode(0);
     $('rm').textContent = `${key.flat().filter(x => x).length} cevap anahtara aktarıldı` + (r.warn.length ? ` (${r.warn.length} uyarı: ${r.warn.slice(0, 3).join(', ')})` : '') + ' — 1. sekmede kontrol et.';
@@ -110,7 +117,7 @@ $('lclr').onclick = () => { items = []; $('rm').textContent = ''; closeReview();
 const cv = $('cv'), ctx = cv.getContext('2d');
 async function review(i) {
   open = i; const it = items[i]; $('rv').classList.remove('hide'); $('rvt').textContent = `${i + 1}. ${it.name || it.label}`; $('rvm').textContent = 'Yükleniyor…';
-  rvImg = await sourceImage(it); rvG = Optik.toGray(rvImg, 1600); rvR = it.r;
+  rvImg = await sourceImage(it); rvG = Optik.toGray(rvImg, it.side || 1600); rvR = it.r;
   const F = Optik.FORM;
   pts = it.r && it.r.H ? F.corners.map(k => Optik.project(it.r.H, ...F.squares[k])) : [[.27, .62], [.76, .62], [.76, .93], [.27, .93]].map(([a, b]) => [a * rvG.w, b * rvG.h]);
   cv.width = Math.min(rvG.w, 1000); cv.height = rvG.h * cv.width / rvG.w;
@@ -131,7 +138,7 @@ cv.onpointerdown = e => { if (!rvG) return; const p = cp(e), f = cv.width / rvG.
 cv.onpointermove = e => { if (drag >= 0) { pts[drag] = cp(e); draw() } };
 cv.onpointerup = () => drag = -1;
 $('rr').onclick = () => { if (!rvG) return; rvR = Optik.readWithCorners(rvG, pts); $('rvm').textContent = rvR.ok ? (rvR.warn.length ? rvR.warn.join(', ') : 'Okundu.') : rvR.why; draw() };
-$('rok').onclick = () => { const it = items[open]; if (!it || !rvR || !rvR.ok) { $('rvm').textContent = 'Önce kağıdı okut.'; return } it.r = rvR; it.reviewed = true; const nm = Sinav.nameFor(db.sinif, rvR.no); if (nm) it.name = nm; closeReview(); list() };
+$('rok').onclick = () => { const it = items[open]; if (!it || !rvR || !rvR.ok) { $('rvm').textContent = 'Önce kağıdı okut.'; return } it.r = rvR; it.reviewed = true; const nm = Sinav.nameFor(db.sinif, rvR.no) || (rvR.name && Sinav.title(rvR.name)); if (nm) it.name = nm; closeReview(); list() };
 $('rx').onclick = () => closeReview();
 function closeReview() { open = -1; rvImg = rvG = rvR = null; $('rv').classList.add('hide') }
 

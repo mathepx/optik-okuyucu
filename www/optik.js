@@ -1,6 +1,6 @@
 // Optik okuyucu çekirdeği: kağıdı bulur ve kabarcıkları okur. Tarayıcıda ve node'da çalışır.
 // Form: OPTİK-7108 "Ortaokul Grubu Cevap Kâğıdı" (ölçüler, taranmış bir kağıttan; birim: kağıt pikseli).
-// Optik.read(g) — g = {w, h, d: Uint8Array gri}  →  {ok, why, ans[6][20], no, kitapcik, warn[], H, fit}
+// Optik.read(g) — g = {w, h, d: Uint8Array gri}  →  {ok, why, ans[6][20], no, name, kitapcik, warn[], H, fit}
 (function (root) {
 'use strict';
 const FORM = {
@@ -9,6 +9,8 @@ const FORM = {
   X0: [708.9, 951.1, 1192.5, 1435.4, 1774.6, 2015.4], DX: 48.4, Y0: 1940.4, DY: 48.3,
   NO: { x0: 1341.9, dx: 48.5, y0: 634, dy: 48.4, digits: 5 },
   kitapcik: [[275, 1836], [421, 1840]],
+  // AD (sütun 0-9) + SOYAD (10-19), satırlar Türk alfabesi; alt köşeleri 7 ve 8 numaralı karelerin üstünde
+  NAME: { x0: 178, dx: 48.3, y0: 345, dy: 48.4, cols: 20, alfa: 'ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ' },
   R: 19, SQ: 40,
   // siyah kare işaretler: 0 sınıf, 1-2 öğrenci no, 3-6 TC/okul kodu, 7-8 ad/soyad, 9-12 cevap alanı köşeleri
   squares: [[1149, 342], [1294, 633], [1292, 1070], [1291, 1264], [1874, 1264], [1289, 1697], [1875, 1700],
@@ -17,6 +19,7 @@ const FORM = {
 };
 FORM.bubble = (c, q, o) => [FORM.X0[c] + o * FORM.DX, FORM.Y0 + q * FORM.DY];
 FORM.noBubble = (i, dg) => [FORM.NO.x0 + i * FORM.NO.dx, FORM.NO.y0 + dg * FORM.NO.dy];
+FORM.nameBubble = (col, k) => [FORM.NAME.x0 + col * FORM.NAME.dx, FORM.NAME.y0 + k * FORM.NAME.dy];
 
 // ---------- küçük matematik ----------
 const project = (H, x, y) => { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w] };
@@ -158,6 +161,9 @@ function readWithH(g, H, fit) {
   const A = FORM.subjects.map((_, c) => Array.from({ length: 20 }, (_, q) => [0, 1, 2, 3].map(o => score(...FORM.bubble(c, q, o)))));
   const N = Array.from({ length: FORM.NO.digits }, (_, i) => Array.from({ length: 10 }, (_, dg) => inside(project(H, ...FORM.noBubble(i, dg))) ? score(...FORM.noBubble(i, dg)) : 0));
   const K = FORM.kitapcik.map(p => inside(project(H, ...p)) ? score(...p) : 0);
+  const NM = FORM.NAME, M = Array.from({ length: NM.cols }, (_, i) => Array.from({ length: NM.alfa.length }, (_, k) => inside(project(H, ...FORM.nameBubble(i, k))) ? score(...FORM.nameBubble(i, k)) : 0));
+  // harf baskısının koyuluğu harfe göre değişir: her harf satırının 20 sütundaki ortancası taban
+  for (let k = 0; k < NM.alfa.length; k++) { const s = M.map(col => col[k]).sort((x, y) => x - y), b = s[s.length >> 1]; M.forEach(col => { col[k] -= b }) }
   // Baskı farkı (harfin koyuluğu) düzeltmesi: her şık için tüm derslerdeki değerlerin %30'luk dilimi taban sayılır;
   // öğrenci no'da her sütunun ortancası (sütunda tek işaret olur).
   const q30 = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length * 0.3)] };
@@ -166,22 +172,33 @@ function readWithH(g, H, fit) {
   // boş kabarcıkların oynaklığına göre eşik: koyu da açık da kurşun kalem işareti sayılır
   const flat = A.flat(2), s0 = [...flat].sort((x, y) => x - y), m0 = s0[s0.length >> 1];
   const dev = flat.map(x => Math.abs(x - m0)).sort((x, y) => x - y), sig = 1.4826 * dev[dev.length >> 1] || 0.01;
-  const markMin = Math.max(0.1, m0 + 6 * sig), faintMin = Math.max(0.06, m0 + 5 * sig);
+  const markMin = Math.max(0.1, m0 + 6 * sig);
   const warn = [];
-  // bir sorudaki şıklardan seçim: dizin, -1 boş, -2 çift
-  const pick = (v, label) => {
+  // öğrencinin olağan işaret koyuluğu (işaretli soruların en koyu şıklarının ortancası). Gerçek fotoğraflarda
+  // silinmiş eski cevaplar bunun ≤0.49'u, gerçek çift işaret 0.88'i çıktı: ikinci işaret ancak ≥0.6 ise çift sayılır.
+  const tops = A.flat().map(v => Math.max(...v)).filter(x => x >= markMin).sort((x, y) => x - y);
+  const typ = tops.length >= 5 ? tops[tops.length >> 1] : 0;
+  // bir sorudaki şıklardan seçim: dizin, -1 boş, -2 çift. Eşiğin altı boştur (uyarı yok: silinti ya da baskı izi).
+  const pick = (v, label, usetyp) => {
     const o = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]), [b1, i1] = o[0], b2 = o[1][0];
-    if (b1 < markMin) { if (b1 >= faintMin && b1 - b2 > faintMin * 0.6) warn.push(label + ': soluk işaret'); return -1 }
-    if (b2 >= markMin && b2 >= 0.5 * b1) { warn.push(label + ': çift işaret'); return -2 }
-    if (b2 >= markMin && b2 >= 0.35 * b1) warn.push(label + ': silinti olabilir');
+    if (b1 < markMin) return -1;
+    if (b2 >= markMin && b2 >= 0.5 * b1 && (!usetyp || !typ || b2 >= 0.6 * typ)) { warn.push(label + ': çift işaret'); return -2 }
     return i1;
   };
-  const ans = A.map((qs, c) => qs.map((v, q) => { const k = pick(v, `${FORM.subjects[c]} ${q + 1}`); return k === -2 ? '*' : k < 0 ? '' : 'ABCD'[k] }));
+  const ans = A.map((qs, c) => qs.map((v, q) => { const k = pick(v, `${FORM.subjects[c]} ${q + 1}`, true); return k === -2 ? '*' : k < 0 ? '' : 'ABCD'[k] }));
   let no = N.map((col, i) => { const k = pick(col, `Öğrenci no ${i + 1}. hane`); return k >= 0 ? String(k) : '?' }).join('');
   if (/^\?+$/.test(no)) no = '';
+  // ad/soyad: her sütunda tek, belirgin işaret bir harftir; boş sütun boşluk; belirsiz sütun atlanır
+  // ad harfleri cevaplardan daha açık işaretlenebiliyor (gerçek fotoğraflarda 0.05–0.09, sütunun geri kalanı ≤0.02):
+  // sütunda tek ve belirgin işaret, ≥nameMin ve ikinciden ~3 kat koyuysa harftir
+  const nameMin = Math.max(0.045, 4.5 * sig);
+  const letter = col => { const o = col.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]), [b1, i1] = o[0], b2 = o[1][0];
+    return b1 >= nameMin && b2 <= 0.35 * b1 ? NM.alfa[i1] : b1 >= markMin ? '' : ' ' };
+  const part = cs => cs.map(letter).join('').replace(/\s+/g, ' ').trim();
+  const name = [part(M.slice(0, 10)), part(M.slice(10))].filter(Boolean).join(' ');
   const kd = K[0] - K[1], kitapcik = Math.abs(kd) > 0.12 && Math.max(...K) > 0.12 ? (kd > 0 ? 'A' : 'B') : '';
   const T = markMin;
-  return { ok: true, why: '', ans, no, kitapcik, warn: warn.filter(w => !/^Öğrenci no/.test(w) || no), H, fit, T };
+  return { ok: true, why: '', ans, no, name, kitapcik, warn: warn.filter(w => !/^Öğrenci no/.test(w) || no), H, fit, T };
 }
 function read(g) {
   const S = integral(g), cands = squareCandidates(g, S), m = matchSquares(cands);

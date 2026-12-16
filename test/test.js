@@ -44,15 +44,35 @@ test('light pencil mark (grey) counts as the answer', () => {
   assert.strictEqual(r.ans[1][0], ans[1][0]);
   assert.strictEqual(same(r.ans, ans), 120);
 });
-test('barely visible mark is left blank with a "soluk" warning', () => {
+test('barely visible mark is left blank and does not hold the sheet with a warning', () => {
   const ans = randomAns(23, 0); const r = Optik.read(sentetik({ ans, faint: [[5, 2, 185]] }));
   assert.strictEqual(r.ans[5][2], '');
-  assert.ok(r.warn.some(w => /Fen 3/.test(w) && /soluk/.test(w)), r.warn.join('|'));
+  assert.deepStrictEqual(r.warn, []);
+});
+test('erased answer next to a dark answer: the dark one counts, no warning (real photos: erasures ≤0.49 of typical mark)', () => {
+  const ans = randomAns(25, 0); const r = Optik.read(sentetik({ ans, erased: [[4, 2, 140], [0, 19, 135]] }));
+  assert.strictEqual(r.ans[4][2], ans[4][2]);
+  assert.strictEqual(r.ans[0][19], ans[0][19]);
+  assert.deepStrictEqual(r.warn, []);
+  assert.strictEqual(same(r.ans, ans), 120);
 });
 test('light marks next to dark marks on the same sheet all count', () => {
   const ans = randomAns(24, 0), faint = []; for (let q = 0; q < 10; q++) faint.push([2, q, 170]);
   const r = Optik.read(sentetik({ ans, faint }));
   assert.strictEqual(same(r.ans, ans), 120);
+});
+test('bubbled name is read with Turkish letters (form has a 10+10 column AD/SOYAD grid)', () => {
+  const r = Optik.read(sentetik({ ad: 'ADA NUR', soyad: 'ŞİMŞEK', angle: 4, seed: 31 }));
+  assert.strictEqual(r.name, 'ADA NUR ŞİMŞEK');
+  const r2 = Optik.read(sentetik({ ad: 'ÇAĞRI', soyad: 'GÜLÖZ', angle: 180, seed: 32 }));
+  assert.strictEqual(r2.name, 'ÇAĞRI GÜLÖZ');
+});
+test('light name letters count (real photos: 0.05–0.09 with a clean column)', () => {
+  const r = Optik.read(sentetik({ ad: 'DEFNE', soyad: 'YILDIRIM', nameGrey: { 1: [100, 0.45], 17: [100, 0.47] }, seed: 34 }));
+  assert.strictEqual(r.name, 'DEFNE YILDIRIM');
+});
+test('no bubbled name gives an empty name', () => {
+  assert.strictEqual(Optik.read(sentetik({ seed: 33 })).name, '');
 });
 test('tiny photo is never misread: either not ok or fully correct', () => {
   for (const [scale, angle] of [[0.2, 3], [0.15, -5], [0.12, 0]]) {
@@ -169,6 +189,10 @@ test('nameKey matches names ignoring case and spaces; uniqueName adds (2)', () =
   assert.strictEqual(Sinav.uniqueName(rows, 'Veli'), 'Veli');
 });
 
+test('title turns a bubbled upper-case name into Turkish title case', () => {
+  assert.strictEqual(Sinav.title('İPEK ÖZTÜRK'), 'İpek Öztürk');
+  assert.strictEqual(Sinav.title('IŞIL ÇAĞRI'), 'Işıl Çağrı');
+});
 // ---------------- rapor ----------------
 const { Rapor } = require('../www/rapor.js');
 // key: Türkçe 1-4 = A,B,C,D; Matematik 1-2 = A,B; others empty

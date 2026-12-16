@@ -71,7 +71,7 @@ function uniqueName(rows, name) {
   for (let i = 2; ; i++) if (!has(`${name} (${i})`)) return `${name} (${i})`;
 }
 
-const Sinav = { C, W, P, load, save, newExam, score, national, lgs, lgsFromNets, nameKey, empty, parseClassList, nameFor, uniqueName };
+const Sinav = { C, W, P, load, save, newExam, score, national, lgs, lgsFromNets, nameKey, empty, parseClassList, nameFor, uniqueName, title };
 root.Sinav = Sinav;
 if (typeof module !== 'undefined') module.exports = { Sinav };
 })(typeof window !== 'undefined' ? window : globalThis);

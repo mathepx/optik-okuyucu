@@ -1,5 +1,6 @@
 // Draws an OPTİK-7108-like answer sheet as a grayscale image for tests. No real data.
-// sentetik({ans, no, kitapcik, angle, persp, scale, shade, noise, clutter, cropped, faint, double, blank, seed})
+const TR = 'ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ';
+// sentetik({ans, no, ad, soyad, kitapcik, angle, persp, scale, shade, noise, clutter, cropped, faint, double, erased, blank, seed})
 // returns {w, h, d: Uint8Array, H (sheet→image)}
 const { Optik } = require('../www/optik.js');
 const F = Optik.FORM;
@@ -39,21 +40,24 @@ function sentetik(o = {}) {
   // marks to draw: key "x,y" sheet centre → darkness
   const fill = new Map();
   const mark = (x, y, v) => fill.set(Math.round(x) + ',' + Math.round(y), v);
-  const faint = new Map((o.faint || []).map(a => [a[0] + ',' + a[1], a[2] || 160])), dbl = new Set((o.double || []).map(a => a.join(',')));
+  const faint = new Map((o.faint || []).map(a => [a[0] + ',' + a[1], a[2] || 160])), dbl = new Set((o.double || []).map(a => a.join(','))), ers = new Map((o.erased || []).map(a => [a[0] + ',' + a[1], a[2] || 170]));
   if (!o.blank) {
     ans.forEach((col, c) => col.forEach((L, q) => {
       if (!L) return; const p = F.bubble(c, q, 'ABCD'.indexOf(L));
       mark(p[0], p[1], faint.get(c + ',' + q) || 35);
       if (dbl.has(c + ',' + q)) { const p2 = F.bubble(c, q, ('ABCD'.indexOf(L) + 2) % 4); mark(p2[0], p2[1], 35) }
+      if (ers.has(c + ',' + q)) { const p3 = F.bubble(c, q, ('ABCD'.indexOf(L) + 1) % 4); mark(p3[0], p3[1], ers.get(c + ',' + q)) } // silinmiş eski cevap
     }));
     [...no].forEach((dg, i) => { const p = F.noBubble(i, +dg); mark(p[0], p[1], 35) });
+    // ad / soyad harfleri: ad sütun 0-9, soyad 10-19; boşluk = boş sütun
+    [[o.ad || '', 0], [o.soyad || '', 10]].forEach(([s, c0]) => [...s].forEach((ch, i) => { const k = TR.indexOf(ch); if (k >= 0) { const p = F.nameBubble(c0 + i, k); mark(p[0], p[1], (o.nameGrey || {})[c0 + i] || 35) } }));
     if (kit) { const p = F.kitapcik['AB'.indexOf(kit)]; mark(p[0], p[1], 35) }
   }
   // all printed bubble centres (answers, number, booklet, plus a name grid as clutter)
   const lattices = [
     { x0: F.X0, dx: F.DX, n: 4, y0: F.Y0, dy: F.DY, rows: 20 },
     { x0: [F.NO.x0], dx: F.NO.dx, n: F.NO.digits, y0: F.NO.y0, dy: F.NO.dy, rows: 10 },
-    { x0: [178], dx: 48.5, n: 18, y0: 345, dy: 48.4, rows: 29 }, // AD/SOYAD grid (clutter)
+    { x0: [F.NAME.x0], dx: F.NAME.dx, n: F.NAME.cols, y0: F.NAME.y0, dy: F.NAME.dy, rows: 29 }, // AD/SOYAD
   ];
   const R = F.R;
   const d = new Uint8Array(w * h);
@@ -73,7 +77,7 @@ function sentetik(o = {}) {
         if (i < 0 || i >= L.n || j < 0 || j >= L.rows) continue;
         const bx = x0 + i * L.dx, by = L.y0 + j * L.dy, dd = Math.hypot(X - bx, Y - by);
         const fv = fill.get(Math.round(bx) + ',' + Math.round(by));
-        if (fv !== undefined && dd < R - 1) v = Math.min(v, fv);
+        if (fv !== undefined) { const [g, fr] = Array.isArray(fv) ? fv : [fv, 1]; if (dd < (R - 1) * fr) v = Math.min(v, g) } // [gri, yarıçap oranı]: küçük karalama
         if (Math.abs(dd - R) < 2) v = Math.min(v, 110);
         else if (Math.abs(X - bx) < 3 && Math.abs(Y - by) < 5) v = Math.min(v, 170); // printed letter (thin)
       }
