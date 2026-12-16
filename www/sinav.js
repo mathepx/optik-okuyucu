@@ -40,19 +40,21 @@ function national(key, over) {
     return o && o.sd > 0 ? { mean: +o.mean, sd: +o.sd } : def;
   });
 }
-// MEB yöntemi: SP = 50 + 10·(net − ort)/ss; TASP = Σ katsayı·SP; 100 + 400·(TASP − en küçük)/(en büyük − en küçük)
-function lgsFromNets(key, nets, nat) {
+// MEB yöntemi: SP = 50 + 10·(net − ort)/ss; TASP = Σ katsayı·SP; 100 + 400·(TASP − en küçük)/(en büyük − en küçük).
+// MEB'de en küçük TASP Türkiye'deki en düşük adayınki; 3 yanlış 1 doğruyu götürdüğü için net eksiye iner.
+// Tahmin için en küçük = hepsi yanlış (net −n/3), en büyük = hepsi doğru: boş kağıt (0 net) ≈ 200 olur.
+function lgsFromNets(key, nets, nat, neg = true) {
   nat = nat || national(key);
   let t = 0, mn = 0, mx = 0;
   C.forEach((_, c) => {
     const n = key[c].filter(x => x).length; if (!n || !(nat[c].sd > 0)) return;
     const sp = v => 50 + 10 * (v - nat[c].mean) / nat[c].sd;
-    t += W[c] * sp(nets[c]); mn += W[c] * sp(0); mx += W[c] * sp(n);
+    t += W[c] * sp(nets[c]); mn += W[c] * sp(neg ? -n / 3 : 0); mx += W[c] * sp(n);
   });
   if (mx <= mn) return 100;
   return Math.round(Math.max(100, Math.min(500, 100 + 400 * (t - mn) / (mx - mn))) * 10) / 10;
 }
-const lgs = (key, a, neg, nat) => lgsFromNets(key, score(key, a, neg).out.map(o => o.net), nat);
+const lgs = (key, a, neg, nat) => lgsFromNets(key, score(key, a, neg).out.map(o => o.net), nat, neg !== false);
 const nameKey = s => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
 const title = s => s.toLocaleLowerCase('tr').replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase('tr'));
 // e-Okul sınıf listesi metni: "S.No  Öğrenci No  Adı  Soyadı  Cinsiyeti" satırları

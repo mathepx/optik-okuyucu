@@ -147,10 +147,17 @@ test('score: net = D − Y/3 with the rule on, D without', () => {
   assert.deepStrictEqual([s1.d, s1.y, s1.b, s1.k, s1.net], [6, 3, 11, 20, 5]);
   assert.strictEqual(s0.net, 6);
 });
-test('lgs: everything correct = 500, everything blank = 100', () => {
-  const key = fullKey();
+test('lgs: 100 is the all-wrong floor (nets go negative with 3 wrong = 1 right), so a blank sheet is ~200', () => {
+  const key = fullKey(), wrong = key.map(c => c.map(x => x ? 'ABCD'[('ABCD'.indexOf(x) + 1) % 4] : ''));
   assert.strictEqual(Sinav.lgs(key, key, true), 500);
-  assert.strictEqual(Sinav.lgs(key, blankAns(), true), 100);
+  assert.strictEqual(Sinav.lgs(key, wrong, true), 100);
+  const blank = Sinav.lgs(key, blankAns(), true);
+  assert.ok(blank > 190 && blank < 210, String(blank));
+});
+test('lgs: without negative marking nets cannot go below 0, so blank = 100', () => {
+  const key = fullKey();
+  assert.strictEqual(Sinav.lgs(key, blankAns(), false), 100);
+  assert.strictEqual(Sinav.lgs(key, key, false), 500);
 });
 test('lgs: one more Matematik net adds more than one more Din net', () => {
   const key = fullKey(), base = blankAns(), m = blankAns(), d = blankAns();
@@ -158,10 +165,10 @@ test('lgs: one more Matematik net adds more than one more Din net', () => {
   const b = Sinav.lgs(key, base, true), lm = Sinav.lgs(key, m, true), ld = Sinav.lgs(key, d, true);
   assert.ok(lm > ld && ld > b, [b, ld, lm].join(' '));
 });
-test('lgs: a student at the national mean nets scores 180–280', () => {
+test('lgs: a student at the national mean nets scores clearly above a blank sheet (200) and far below 500', () => {
   const key = fullKey(), nat = Sinav.national(key);
   const v = Sinav.lgsFromNets(key, nat.map(x => x.mean));
-  assert.ok(v > 180 && v < 280, String(v));
+  assert.ok(v > 250 && v < 320, String(v));
 });
 test('lgs: a larger Türkçe SD (user setting) lowers a Türkçe-only score; the mean does not change it', () => {
   const key = fullKey(), a = blankAns(); for (let q = 0; q < 10; q++) a[0][q] = key[0][q];
