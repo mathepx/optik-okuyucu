@@ -169,6 +169,60 @@ test('nameKey matches names ignoring case and spaces; uniqueName adds (2)', () =
   assert.strictEqual(Sinav.uniqueName(rows, 'Veli'), 'Veli');
 });
 
+// ---------------- rapor ----------------
+const { Rapor } = require('../www/rapor.js');
+// key: Türkçe 1-4 = A,B,C,D; Matematik 1-2 = A,B; others empty
+function fixtureExam() {
+  const key = blankAns(); key[0] = ['A', 'B', 'C', 'D', ...Array(16).fill('')]; key[4] = ['A', 'B', ...Array(18).fill('')];
+  const row = (tr, mat) => { const a = blankAns(); a[0] = [...tr, ...Array(16).fill('')]; a[4] = [...mat, ...Array(18).fill('')]; return a };
+  return { id: 'x', name: 'Deneme', date: '2026-12-16', key, rows: [
+    { name: 'Ali', a: row(['A', 'B', 'C', 'D'], ['A', 'B']) },  // T 4/0 → 4, M 2 → 2
+    { name: 'Ece', a: row(['A', 'C', 'C', ''], ['B', 'B']) },   // T 2D 1Y → 1.667, M 1D 1Y → 0.667
+    { name: 'Can', a: row(['B', 'C', 'C', ''], ['', ''])  },    // T 1D 2Y → 0.333, M 0
+  ] };
+}
+test('stats: class averages per subject and totals are exact', () => {
+  const st = Rapor.stats(fixtureExam(), true);
+  assert.strictEqual(st.n, 3);
+  assert.ok(Math.abs(st.avg[0] - (4 + 5 / 3 + 1 / 3) / 3) < 1e-9);
+  assert.ok(Math.abs(st.avg[4] - (2 + 2 / 3 + 0) / 3) < 1e-9);
+  assert.strictEqual(st.avg[1], null);              // no key in Sosyal
+  assert.ok(Math.abs(st.total.max - 6) < 1e-9);
+  assert.ok(Math.abs(st.total.min - 1 / 3) < 1e-9);
+  assert.ok(st.lgs.max === 500 && st.lgs.min > 100);
+});
+test('items: % correct and most chosen wrong option per question', () => {
+  const it = Rapor.items(fixtureExam());
+  const t2 = it[0][1];                                 // Türkçe 2, key B: Ali B, Ece C, Can C
+  assert.strictEqual(t2.key, 'B');
+  assert.ok(Math.abs(t2.pct - 100 / 3) < 1e-9);
+  assert.deepStrictEqual([t2.wrong, t2.wrongN], ['C', 2]);
+  const t4 = it[0][3];                                 // Türkçe 4: Ali D, two blanks
+  assert.ok(Math.abs(t4.blankPct - 200 / 3) < 1e-9);
+  assert.strictEqual(it[1].length, 0);                 // Sosyal: no key questions
+});
+test('wrongList lists exactly the wrong answers with the correct one', () => {
+  assert.deepStrictEqual(Rapor.wrongList(fixtureExam(), 1), [{ c: 0, q: 1, given: 'C', correct: 'B' }, { c: 4, q: 0, given: 'B', correct: 'A' }]);
+  assert.deepStrictEqual(Rapor.wrongList(fixtureExam(), 0), []);
+});
+test('progress is empty with one exam; matches students by name across exams', () => {
+  const e1 = fixtureExam(), e2 = { ...fixtureExam(), id: 'y', name: 'Deneme 2', date: '2026-12-20' };
+  e2.rows = [{ name: ' ALİ ', a: e1.rows[1].a }];
+  assert.deepStrictEqual(Rapor.progress({ exams: [e1] }, true), null);
+  const p = Rapor.progress({ exams: [e1, e2] }, true);
+  assert.deepStrictEqual(p.exams.map(e => e.name), ['Deneme', 'Deneme 2']);
+  const ali = p.students.find(s => Sinav.nameKey(s.name) === 'ali');
+  assert.strictEqual(ali.lgs.length, 2);
+  assert.ok(ali.lgs[0] > ali.lgs[1]);
+});
+test('report HTML renders every section without throwing and escapes names', () => {
+  const ex = fixtureExam(); ex.rows[0].name = '<b>x</b>';
+  for (const h of [Rapor.ozet(ex, true), Rapor.siralama(ex, true), Rapor.sorular(ex), Rapor.karne(ex, 0, true), Rapor.karneler(ex, true)]) {
+    assert.ok(typeof h === 'string' && h.length > 50);
+    assert.ok(!h.includes('<b>x</b>'));
+  }
+});
+
 // ---------------- run ----------------
 (async () => {
   let fail = 0;

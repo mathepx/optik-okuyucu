@@ -169,3 +169,24 @@ $('ex').onclick = () => {
 };
 
 exbar(); slInfo(); list();
+
+/* ---------- rapor ---------- */
+let rsec = 'ozet', rstu = 0;
+function rapor() {
+  const ex = exam(), n = neg(), nt = nat();
+  const tabs = [['ozet', 'Özet'], ['siralama', 'Sıralama'], ['sorular', 'Sorular'], ['karne', 'Karneler'], ['gelisim', 'Gelişim']];
+  let body;
+  if (rsec === 'ozet') body = Rapor.ozet(ex, n, nt);
+  else if (rsec === 'siralama') body = Rapor.siralama(ex, n, nt);
+  else if (rsec === 'sorular') body = Rapor.sorular(ex);
+  else if (rsec === 'gelisim') body = Rapor.gelisim(db, n, db.lgs);
+  else { rstu = Math.min(rstu, Math.max(0, ex.rows.length - 1));
+    body = ex.rows.length ? `<div class="noprint row"><select id="rks">${ex.rows.map((r, i) => `<option value="${i}"${i === rstu ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select><button id="rka">Tüm karneleri yazdır</button></div>` + Rapor.karne(ex, rstu, n, nt) : '<p class="mu">Bu sınavda henüz sonuç yok.</p>' }
+  $('rp').innerHTML = `<div class="card noprint"><div class="row rtabs">${tabs.map(([k, t]) => `<button data-r="${k}" class="${k === rsec ? 'on' : ''}">${t}</button>`).join('')}</div><button id="rpp" class="p">Yazdır / PDF</button></div><div class="card rapor">${body}</div>`;
+  $('rp').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rsec = b.dataset.r; rapor() });
+  $('rpp').onclick = () => yazdir();
+  if ($('rks')) $('rks').onchange = e => { rstu = +e.target.value; rapor() };
+  if ($('rka')) $('rka').onclick = () => { $('rp').querySelector('.rapor').innerHTML = Rapor.karneler(ex, n, nt); yazdir(); setTimeout(rapor, 1500) };
+}
+function yazdir() { document.title = `${exam().name} – rapor`; window.print() }
+window.rapor = rapor;
