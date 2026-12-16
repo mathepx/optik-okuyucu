@@ -89,6 +89,68 @@ test('readWithCorners reads with the four answer squares given by hand', () => {
   assert.strictEqual(same(r.ans, ans), 120);
 });
 
+// ---------------- sinav: exams and scoring ----------------
+const { Sinav } = require('../www/sinav.js');
+const mem = (init = {}) => { const m = { ...init }; return { getItem: k => k in m ? m[k] : null, setItem: (k, v) => { m[k] = String(v) }, removeItem: k => { delete m[k] }, _m: m } };
+const fullKey = () => [20, 10, 10, 10, 20, 20].map(n => Array.from({ length: 20 }, (_, q) => q < n ? 'ABCD'[q % 4] : ''));
+const blankAns = () => Array.from({ length: 6 }, () => Array(20).fill(''));
+
+test('migrates old k/r into one exam "Sınav 1"', () => {
+  const key = fullKey(), rows = [{ n: 'Öğrenci 1', a: blankAns() }];
+  const st = mem({ k: JSON.stringify(key), r: JSON.stringify(rows), other: 'x' });
+  const db = Sinav.load(st);
+  assert.strictEqual(db.exams.length, 1);
+  assert.strictEqual(db.exams[0].name, 'Sınav 1');
+  assert.deepStrictEqual(db.exams[0].key, key);
+  assert.strictEqual(db.exams[0].rows[0].name, 'Öğrenci 1');
+  assert.strictEqual(db.cur, db.exams[0].id);
+  assert.strictEqual(st._m.other, 'x');
+});
+test('empty storage gives one empty exam', () => {
+  const db = Sinav.load(mem());
+  assert.strictEqual(db.exams.length, 1);
+  assert.strictEqual(db.exams[0].rows.length, 0);
+});
+test('save round-trips and returns false on quota error', () => {
+  const st = mem(), db = Sinav.load(st);
+  db.exams[0].name = 'Deneme 2';
+  assert.strictEqual(Sinav.save(st, db), true);
+  assert.strictEqual(Sinav.load(st).exams[0].name, 'Deneme 2');
+  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') } };
+  assert.strictEqual(Sinav.save(full, db), false);
+});
+test('score: net = D − Y/3 with the rule on, D without', () => {
+  const key = fullKey(), a = blankAns();
+  for (let q = 0; q < 6; q++) a[4][q] = key[4][q];      // 6 correct Matematik
+  for (let q = 6; q < 9; q++) a[4][q] = 'D' === key[4][q] ? 'A' : 'D'; // 3 wrong
+  const s1 = Sinav.score(key, a, true).out[4], s0 = Sinav.score(key, a, false).out[4];
+  assert.deepStrictEqual([s1.d, s1.y, s1.b, s1.k, s1.net], [6, 3, 11, 20, 5]);
+  assert.strictEqual(s0.net, 6);
+});
+test('lgs: everything correct = 500, everything blank = 100', () => {
+  const key = fullKey();
+  assert.strictEqual(Sinav.lgs(key, key, true), 500);
+  assert.strictEqual(Sinav.lgs(key, blankAns(), true), 100);
+});
+test('lgs: one more Matematik net adds more than one more Din net', () => {
+  const key = fullKey(), base = blankAns(), m = blankAns(), d = blankAns();
+  m[4][0] = key[4][0]; d[2][0] = key[2][0];
+  const b = Sinav.lgs(key, base, true), lm = Sinav.lgs(key, m, true), ld = Sinav.lgs(key, d, true);
+  assert.ok(lm > ld && ld > b, [b, ld, lm].join(' '));
+});
+test('lgs: a student at the national mean nets scores 180–280', () => {
+  const key = fullKey(), nat = Sinav.national(key);
+  const v = Sinav.lgsFromNets(key, nat.map(x => x.mean));
+  assert.ok(v > 180 && v < 280, String(v));
+});
+test('lgs: a larger Türkçe SD (user setting) lowers a Türkçe-only score; the mean does not change it', () => {
+  const key = fullKey(), a = blankAns(); for (let q = 0; q < 10; q++) a[0][q] = key[0][q];
+  const def = Sinav.lgs(key, a, true), sd = Sinav.national(key).map(x => ({ ...x })), mean = Sinav.national(key).map(x => ({ ...x }));
+  sd[0].sd *= 1.5; mean[0].mean += 3;
+  assert.ok(Sinav.lgs(key, a, true, sd) < def);
+  assert.strictEqual(Sinav.lgs(key, a, true, mean), def);
+});
+
 // ---------------- run ----------------
 (async () => {
   let fail = 0;
