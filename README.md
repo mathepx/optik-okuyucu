@@ -1,12 +1,25 @@
 # Optik Okuyucu
 
-Optik cevap kağıdı okuyucu (4–8. sınıflar, 6 ders × 20 soru). Tek HTML sayfası, Android için Capacitor ile paketlenir.
+Optik cevap kağıdı okuyucu: **OPTİK-7108 "Ortaokul Grubu Cevap Kâğıdı"** (6 ders × 20 soru, LGS biçimi). Android için Capacitor ile paketlenir; her şey cihazda çalışır, internet gerekmez.
 
-- **Anahtar:** cevap anahtarını elle gir; bir ya da birden çok PDF, PNG, JPG dosyasından yükle (taranmış PDF ve görseller cihazda OCR ile okunur, internet gerekmez) ya da doldurulmuş bir kağıttan oku.
-- **Oku:** cevap alanının fotoğrafını çek, dört köşeyi eşleştir, işaretleri okut.
-- **Sonuçlar:** doğru/yanlış/boş ve net (isteğe bağlı 3 yanlış 1 doğruyu götürür), CSV olarak dışa aktar.
+- **Anahtar:** elle gir; bir ya da birden çok PDF, PNG, JPG dosyasından yükle (taranmış dosyalar cihazda OCR ile okunur) ya da doldurulmuş bir kağıttan oku.
+- **Toplu okuma:** bir sınıfın tüm fotoğraflarını ya da tarayıcı PDF'ini birlikte seç. Kağıt, üzerindeki siyah karelerden bulunur (eğik, yan, ters, küçük çekilmiş fotoğraflar da olur). Her kağıt için ✓ / ⚠ / ✗.
+  - Açık kurşun kalem işaretleri sayılır; silinmiş eski cevap ile gerçek çift işaret, öğrencinin olağan işaret koyuluğuna göre ayrılır.
+  - Öğrenci no, kitapçık ve **ad soyad** (kağıttaki harf kabarcıkları) okunur. e-Okul sınıf listesi PDF'i yüklenirse ad, öğrenci numarasından gelir.
+  - İnceleme: uyarılı soru fotoğraftan büyütülüp gösterilir, A/B/C/D/Boş ile seçilir; bölümler (Türkçe…Fen, Öğrenci No, Ad Soyad) çerçeveyle gösterilir; köşeler elle sürüklenirse en yakın karelere oturur.
+- **Sınavlar:** birden çok sınav; her birinin kendi anahtarı, sonuçları ve LGS ayarları.
+- **Sonuçlar:** ders ders doğru/yanlış/boş, net, **tahmini LGS puanı**, CSV.
+- **Raporlar:** sınıf özeti (sınıf ve Türkiye ortalaması), sıralama, soru analizi, öğrenci karnesi (yazdır / PDF), sınavlar arası gelişim.
 
-Veriler yalnızca cihazda (localStorage) saklanır.
+**Tahmini LGS puanı:** MEB yöntemi: standart puan 50 + 10·(net − ort.)/ss, katsayılar Türkçe/Matematik/Fen 4, diğerleri 1, sonra 100–500 aralığına ölçekleme. Ortalamalar MEB 2025 LGS doğru oranlarından tahmin edilir ve uygulamada değiştirilebilir. MEB'de 100, Türkiye'deki en düşük adayındır; 3 yanlış 1 doğruyu götürdüğü için net eksiye iner. Bu yüzden tahminde 100 = tüm cevaplar yanlış, 500 = tümü doğru; boş kağıt ≈ 200. Gerçek puan, sınavdan sonra MEB'in açıkladığı en düşük ve en yüksek değerlere bağlıdır.
+
+Veriler (öğrenci adları dahil) yalnızca cihazda saklanır, hiçbir yere gönderilmez.
+
+## Test
+
+```sh
+npm test   # okuyucu (sentetik kağıtlar), puan hesabı, raporlar
+```
 
 ## APK derleme
 
