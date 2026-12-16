@@ -74,6 +74,15 @@ test('light name letters count (real photos: 0.05–0.09 with a clean column)', 
 test('no bubbled name gives an empty name', () => {
   assert.strictEqual(Optik.read(sentetik({ seed: 33 })).name, '');
 });
+test('rough manual corners (half a square off, as a finger places them) snap to the squares and read exactly', () => {
+  const ans = randomAns(41), g = sentetik({ ans, no: '00038', angle: 6, seed: 41 }), r = Optik.read(g), F = Optik.FORM;
+  const pts = F.corners.map(k => Optik.project(r.H, ...F.squares[k]));
+  const off = [[9, -7], [-8, 9], [10, 8], [-9, -9]]; // kare ~20 px
+  const r2 = Optik.readWithCorners(g, pts.map((p, i) => [p[0] + off[i][0], p[1] + off[i][1]]));
+  assert.ok(r2.ok, r2.why);
+  assert.strictEqual(r2.no, '00038');
+  assert.strictEqual(same(r2.ans, ans), 120);
+});
 test('tiny photo is never misread: either not ok or fully correct', () => {
   for (const [scale, angle] of [[0.2, 3], [0.15, -5], [0.12, 0]]) {
     const ans = randomAns(41), r = Optik.read(sentetik({ ans, scale, angle, seed: 41 }));

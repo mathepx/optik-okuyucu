@@ -116,18 +116,27 @@ function matchSquares(cands) {
     }
   }
   if (!best) return null;
-  let H = best.H, s = best.s, pairs = [];
+  const m = refine(cands, best.H, best.s);
+  if (!m) return null;
+  const got = new Set(m.pairs.map(p => p[0]));
+  if (!C.every(c => got.has(c)) || m.pairs.length < 7) return null; // 4 köşe + en az 3 diğer işaret
+  return m;
+}
+// H'yi başlangıç kabul edip kağıttaki karelere oturtur (3 tur): her tur, beklenen yerin yakınındaki kareyle eşleştirip
+// tüm eşleşmelerden yeni H çözer. Elle konan kaba köşeler de buradan geçer.
+function refine(cands, H, s) {
+  const T = FORM.squares;
+  const near = (p, tol) => { let bi = -1, bd = tol; cands.forEach((c, i) => { const dd = Math.hypot(c.x - p[0], c.y - p[1]); if (dd < bd && Math.abs(c.s - FORM.SQ * s) < 0.45 * FORM.SQ * s) { bd = dd; bi = i } }); return bi };
+  let pairs = [];
   for (let it = 0; it < 3; it++) {
     pairs = [];
-    T.forEach((t, k) => { const i = near(project(H, ...t), FORM.SQ * s * (it ? 0.8 : 1.2), s); if (i >= 0) pairs.push([k, i]) });
+    T.forEach((t, k) => { const i = near(project(H, ...t), FORM.SQ * s * (it ? 0.8 : 1.2)); if (i >= 0) pairs.push([k, i]) });
     if (pairs.length < 4) return null;
     const Hn = homography(pairs.map(([k]) => T[k]), pairs.map(([, i]) => [cands[i].x, cands[i].y]));
     if (!Hn) return null; H = Hn;
   }
-  const got = new Set(pairs.map(p => p[0]));
-  if (!C.every(c => got.has(c)) || pairs.length < 7) return null; // 4 köşe + en az 3 diğer işaret
   const res = pairs.map(([k, i]) => { const p = project(H, ...T[k]); return Math.hypot(p[0] - cands[i].x, p[1] - cands[i].y) }).sort((a, b) => a - b);
-  return { H, s, fit: res[res.length >> 1] / (FORM.SQ * s), n: pairs.length };
+  return { H, s, fit: res[res.length >> 1] / (FORM.SQ * s), n: pairs.length, pairs };
 }
 
 // ---------- okuma ----------
@@ -211,7 +220,15 @@ function read(g) {
 function readWithCorners(g, pts) {
   const H = homography(FORM.corners.map(i => FORM.squares[i]), pts);
   if (!H) return { ok: false, why: 'Köşeler geçersiz.', warn: [] };
-  return readWithH(g, H, 0);
+  // kaba yerleştirilmiş köşeleri gerçek karelere oturt: 6+ kare eşleşirse onların çözdüğü H kullanılır
+  const T = FORM.squares, C = FORM.corners;
+  const s = Math.hypot(...[0, 1].map(j => pts[1][j] - pts[0][j])) / Math.hypot(...[0, 1].map(j => T[C[1]][j] - T[C[0]][j]));
+  const cands = squareCandidates(g, integral(g)), sq = FORM.SQ * s;
+  // önce her noktayı tek başına en yakın kare biçimli işarete çek (parmakla ~2 kare uzağa kadar)
+  const snap = pts.map(p => { let b = null, bd = 2.2 * sq; cands.forEach(c => { const d = Math.hypot(c.x - p[0], c.y - p[1]); if (d < bd && Math.abs(c.s - sq) < 0.45 * sq) { bd = d; b = [c.x, c.y] } }); return b || p });
+  const H1 = homography(C.map(i => T[i]), snap) || H;
+  const m = [H1, H].map(h => refine(cands, h, s)).filter(x => x && x.pairs.length >= 6 && x.fit < 0.35).sort((a, b) => b.pairs.length - a.pairs.length || a.fit - b.fit)[0];
+  return m ? readWithH(g, m.H, m.fit) : readWithH(g, H, 0);
 }
 // tarayıcı: görüntüyü küçültüp griye çevir
 function toGray(src, maxSide = 1600) {

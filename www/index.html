@@ -19,6 +19,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border-bottom:1px solid var(--bd);padding:5px 6px;white-space:nowrap;text-align:center}
 td:first-child,th:first-child{text-align:left}
 canvas{width:100%;touch-action:none;border-radius:8px}
+.fx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:6px;border:1px solid var(--bd);border-radius:10px}.fx canvas{width:150px;flex:none}.fx b{min-width:90px}.fx button{min-width:44px}.fx button.on{background:var(--ac);color:#fff}
 textarea,input[type=text]{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
 .hide{display:none}
 .exbar{display:flex;gap:6px;align-items:center}.exbar select{flex:1;padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--card)}
@@ -59,6 +60,7 @@ h3{margin:14px 0 6px;font-size:15px}
 <div id="lbt" class="hide" style="margin-top:8px"><button id="sall" class="p">Kaydet</button> <button id="lclr">Listeyi temizle</button></div></div>
 <div id="rv" class="card hide"><b id="rvt"></b>
 <p class="mu">Kırmızı noktaları cevap alanının köşelerindeki siyah karelere (Türkçe 1 ve 20, Matematik 1 ve 20 yanındaki) sürükle, sonra “Yeniden oku”. Yeşil: okunan, turuncu: çift işaret.</p>
+<div id="rvq"></div>
 <canvas id="cv" width="10" height="10"></canvas><br>
 <button id="rr" class="p">Yeniden oku</button> <button id="rok">Doğru, onayla</button> <button id="rx">Kapat</button> <span id="rvm" class="mu"></span></div>
 <div class="card"><b>Sınıf listesi</b> <span id="slm" class="mu"></span>

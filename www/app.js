@@ -121,7 +121,28 @@ async function review(i) {
   const F = Optik.FORM;
   pts = it.r && it.r.H ? F.corners.map(k => Optik.project(it.r.H, ...F.squares[k])) : [[.27, .62], [.76, .62], [.76, .93], [.27, .93]].map(([a, b]) => [a * rvG.w, b * rvG.h]);
   cv.width = Math.min(rvG.w, 1000); cv.height = rvG.h * cv.width / rvG.w;
-  $('rvm').textContent = it.r && it.r.warn.length ? it.r.warn.join(', ') : ''; draw(); $('rv').scrollIntoView({ behavior: 'smooth' });
+  $('rvm').textContent = it.r && it.r.warn.length ? 'Uyarılı soruların cevabını aşağıdan seç ya da kağıt yanlış bulunduysa noktaları köşelere sürükleyip “Yeniden oku”.' : '';
+  fixList(); draw(); $('rv').scrollIntoView({ behavior: 'smooth' });
+}
+// uyarılı sorular: fotoğraftan büyütülmüş satır + A/B/C/D/Boş ile öğretmen seçer
+function fixList() {
+  const F = Optik.FORM, box = $('rvq'); box.innerHTML = '';
+  if (!rvR || !rvR.ok) return;
+  const k = (rvImg.naturalWidth || rvImg.width) / rvG.w;
+  rvR.warn.forEach(w => {
+    const m = w.match(/^(\S+) (\d+):/), c = m ? F.subjects.indexOf(m[1]) : -1; if (c < 0) return; const q = +m[2] - 1;
+    const ps = [0, 1, 2, 3].map(o => Optik.project(rvR.H, ...F.bubble(c, q, o))), pit = Math.hypot(ps[1][0] - ps[0][0], ps[1][1] - ps[0][1]);
+    const x0 = Math.min(...ps.map(p => p[0])) - pit, y0 = Math.min(...ps.map(p => p[1])) - pit, x1 = Math.max(...ps.map(p => p[0])) + pit, y1 = Math.max(...ps.map(p => p[1])) + pit;
+    const row = document.createElement('div'); row.className = 'fx'; row.dataset.q = c + ',' + q;
+    row.innerHTML = `<b>${esc(m[1])} ${q + 1}</b><canvas></canvas><span>${['A', 'B', 'C', 'D', 'Boş'].map(x => `<button data-a="${x}">${x}</button>`).join(' ')}</span>`;
+    const z = row.querySelector('canvas'); z.width = 300; z.height = Math.max(40, 300 * (y1 - y0) / (x1 - x0));
+    z.getContext('2d').drawImage(rvImg, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, 0, 0, z.width, z.height);
+    row.querySelectorAll('button').forEach(b => b.onclick = () => {
+      rvR.ans[c][q] = b.dataset.a === 'Boş' ? '' : b.dataset.a;
+      row.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw();
+    });
+    box.appendChild(row);
+  });
 }
 function draw() {
   if (!rvImg) return; const f = cv.width / rvG.w, F = Optik.FORM;
@@ -130,14 +151,28 @@ function draw() {
     for (let c = 0; c < 6; c++) for (let q = 0; q < 20; q++) { const v = rvR.ans[c][q]; if (!v) continue;
       for (let o = 0; o < 4; o++) { if (v !== '*' && v !== L[o]) continue; const p = Optik.project(rvR.H, ...F.bubble(c, q, o)); ctx.strokeStyle = v === '*' ? '#ff9800' : '#00c853'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0] * f, p[1] * f, 6, 0, 7); ctx.stroke() } }
   }
+  if (rvR && rvR.H) { // her bölüm kendi renginde çerçeve + adı: hangisi hangisi, kağıt doğru oturmuş mu
+    const px = cv.width / (cv.clientWidth || cv.width), h = F.DX / 2 + 4, cols = ['#1e88e5', '#8e24aa', '#00897b', '#f4511e', '#3949ab', '#43a047'];
+    const box = (a, b, label, col) => {
+      const c4 = [[a[0] - h, a[1] - h], [b[0] + h, a[1] - h], [b[0] + h, b[1] + h], [a[0] - h, b[1] + h]].map(p => Optik.project(rvR.H, ...p));
+      ctx.strokeStyle = col; ctx.lineWidth = 2 * px; ctx.beginPath(); c4.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0] * f, p[1] * f)); ctx.closePath(); ctx.stroke();
+      ctx.font = `bold ${9 * px}px sans-serif`; const t = c4[0], w = ctx.measureText(label).width + 4 * px;
+      ctx.globalAlpha = .8; ctx.fillStyle = col; ctx.fillRect(t[0] * f, t[1] * f, w, 12 * px); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.fillText(label, t[0] * f + 2 * px, t[1] * f + 9 * px);
+    };
+    F.subjects.forEach((nm, c) => box(F.bubble(c, 0, 0), F.bubble(c, 19, 3), nm, cols[c]));
+    box(F.noBubble(0, 0), F.noBubble(F.NO.digits - 1, 9), 'Öğrenci No', '#6d4c41');
+    box(F.nameBubble(0, 0), F.nameBubble(F.NAME.cols - 1, F.NAME.alfa.length - 1), 'Ad Soyad', '#546e7a');
+  }
   ctx.strokeStyle = '#e91e63'; ctx.lineWidth = 2; ctx.beginPath(); [0, 1, 2, 3].forEach(i => ctx[i ? 'lineTo' : 'moveTo'](pts[i][0] * f, pts[i][1] * f)); ctx.closePath(); ctx.stroke();
-  pts.forEach(p => { ctx.fillStyle = 'rgba(233,30,99,.55)'; ctx.beginPath(); ctx.arc(p[0] * f, p[1] * f, 11, 0, 7); ctx.fill() });
+  const px = cv.width / (cv.clientWidth || cv.width); // ekran pikseli → tuval pikseli
+  pts.forEach(p => { ctx.fillStyle = 'rgba(233,30,99,.45)'; ctx.beginPath(); ctx.arc(p[0] * f, p[1] * f, 22 * px, 0, 7); ctx.fill(); ctx.fillStyle = '#e91e63'; ctx.beginPath(); ctx.arc(p[0] * f, p[1] * f, 4 * px, 0, 7); ctx.fill() });
 }
 const cp = e => { const r = cv.getBoundingClientRect(), f = cv.width / rvG.w; return [(e.clientX - r.left) * cv.width / r.width / f, (e.clientY - r.top) * cv.height / r.height / f] };
-cv.onpointerdown = e => { if (!rvG) return; const p = cp(e), f = cv.width / rvG.w; let b = -1, bd = 1e9; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; b = i } }); if (bd * f < 50) { drag = b; cv.setPointerCapture(e.pointerId) } };
+cv.onpointerdown = e => { if (!rvG) return; const p = cp(e), f = cv.width / rvG.w; let b = -1, bd = 1e9; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; b = i } }); if (bd * f < 44 * cv.width / (cv.clientWidth || cv.width)) { drag = b; cv.setPointerCapture(e.pointerId) } };
 cv.onpointermove = e => { if (drag >= 0) { pts[drag] = cp(e); draw() } };
 cv.onpointerup = () => drag = -1;
-$('rr').onclick = () => { if (!rvG) return; rvR = Optik.readWithCorners(rvG, pts); $('rvm').textContent = rvR.ok ? (rvR.warn.length ? rvR.warn.join(', ') : 'Okundu.') : rvR.why; draw() };
+$('rr').onclick = () => { if (!rvG) return; rvR = Optik.readWithCorners(rvG, pts); if (rvR.ok && rvR.H) pts = Optik.FORM.corners.map(k => Optik.project(rvR.H, ...Optik.FORM.squares[k])); // oturduğu kareleri göster
+  $('rvm').textContent = rvR.ok ? (rvR.warn.length ? 'Uyarılı soruların cevabını aşağıdan seç.' : 'Okundu.') : rvR.why; fixList(); draw() };
 $('rok').onclick = () => { const it = items[open]; if (!it || !rvR || !rvR.ok) { $('rvm').textContent = 'Önce kağıdı okut.'; return } it.r = rvR; it.reviewed = true; const nm = Sinav.nameFor(db.sinif, rvR.no) || (rvR.name && Sinav.title(rvR.name)); if (nm) it.name = nm; closeReview(); list() };
 $('rx').onclick = () => closeReview();
 function closeReview() { open = -1; rvImg = rvG = rvR = null; $('rv').classList.add('hide') }
