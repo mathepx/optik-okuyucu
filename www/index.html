@@ -28,8 +28,8 @@ textarea,input[type=text]{width:100%;box-sizing:border-box;background:var(--bg);
 <p class="mu">Kutuya dokunarak A→B→C→D→boş değiştir. Boş bırakılan sorular puanlanmaz.</p>
 <div id="kg" class="g"></div></div>
 <div class="card"><b>Anahtarı yükle</b>
-<p class="mu">PDF (metin içeren) ya da yapıştırılan metin: “Türkçe 1-A 2-C …” biçimi okunur. Doldurulmuş bir optik kağıt fotoğrafı için 2. sekmede “Cevap anahtarı” seçip oku.</p>
-<input type="file" id="pf" accept="application/pdf,text/plain"><br><br>
+<p class="mu">Bir ya da birden çok PDF, PNG, JPG dosyası seçilebilir; hepsi birleştirilip tek anahtar yapılır. Taranmış PDF ve görsellerdeki yazı cihazda tanınır (OCR, internet gerekmez). “Türkçe 1-A 2-C …” biçimi ya da başlıklı tablo (her satırda soru no ve derslerin cevapları) okunur. Doldurulmuş bir optik kağıt fotoğrafı için 2. sekmede “Cevap anahtarı” seçip oku.</p>
+<input type="file" id="pf" accept="application/pdf,text/plain,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg,.txt" multiple><br><br>
 <textarea id="tx" rows="3" placeholder="Anahtar metnini buraya yapıştır"></textarea><br><br>
 <button id="tb">Metni çözümle</button> <button id="kc">Anahtarı temizle</button> <span id="km" class="mu"></span></div></section>
 
@@ -57,21 +57,47 @@ function kgrid(){let h='<span></span>'+C.map(c=>`<b style="font-size:11px">${c.s
 for(let q=0;q<20;q++){h+=`<b>${q+1}</b>`;for(let c=0;c<6;c++)h+=`<button data-c="${c}" data-q="${q}">${key[c][q]||'·'}</button>`}
 $('kg').innerHTML=h;$('kg').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=+b.dataset.c,q=+b.dataset.q,i=key[c][q]?L.indexOf(key[c][q]):-1;key[c][q]=i>=3?'':L[i+1];b.textContent=key[c][q]||'·';sv()})}
 kgrid();
-function parse(t){let c=0,last=0,hd=false,k=C.map(()=>Array(20).fill('')),m;
-const re=/(T[uü]rk[cç]e|Sosyal|T\.?C\.?\s*[İI]nk|Din|[İI]ngilizce|Matematik|Fen)|(\d{1,2})\s*[-.):=]?\s*([A-Da-d])(?![A-Za-zÇĞİÖŞÜçğıöşü])/gi;
-while(m=re.exec(t)){if(m[1]){const s=m[1].toLowerCase();c=/^t.rk/.test(s)?0:/^(sos|t\.?c)/.test(s)?1:/^din/.test(s)?2:/ngil/.test(s)?3:/^mat/.test(s)?4:5;hd=true;last=0;continue}
+const SUBJ=/(T[uü]rk[cç]e|Sosyal|T\.?C\.?\s*[İI]nk|Din|[İI]ngilizce|Matematik|Fen)/gi,
+si=s=>{s=s.toLowerCase();return/^t.rk/.test(s)?0:/^(sos|t\.?c)/.test(s)?1:/^din/.test(s)?2:/ngil/.test(s)?3:/^mat/.test(s)?4:5};
+function parse(t){let c=0,last=0,hd=false,k=C.map(()=>Array(20).fill('')),m,cols=null,rest=[];
+/* tablo: başlık satırı (ders adları) + "1 A C B D A C" satırları */
+for(const ln of t.split(/\r?\n/)){const hs=[...ln.matchAll(SUBJ)].map(x=>si(x[1]));
+if(hs.length>=2&&!/\d/.test(ln)){cols=hs;continue}
+const r=ln.match(/^\s*(\d{1,2})\s*[.):\-]?\s*((?:[A-Da-d](?![A-Za-zÇĞİÖŞÜçğıöşü])[\s|,;]*){2,6})$/);
+if(r){const q=+r[1],ls=r[2].match(/[A-Da-d]/g).map(x=>x.toUpperCase()),cs=cols&&cols.length==ls.length?cols:ls.map((_,j)=>j);
+if(q>=1&&q<=20)ls.forEach((x,j)=>{if(cs[j]<6)k[cs[j]][q-1]=x});continue}
+rest.push(ln)}
+const re=/(T[uü]rk[cç]e|Sosyal|T\.?C\.?\s*[İI]nk|Din|[İI]ngilizce|Matematik|Fen)|(\d{1,2})\s*[-.):=]?\s*([A-Da-d])(?![A-Za-zÇĞİÖŞÜçğıöşü])/gi,tx=rest.join('\n');
+while(m=re.exec(tx)){if(m[1]){c=si(m[1]);hd=true;last=0;continue}
 const n=+m[2];if(!hd&&n<=last)c++;last=n;if(c<6&&n>=1&&n<=20)k[c][n-1]=m[3].toUpperCase()}
 key=k;sv();kgrid();$('km').textContent=k.flat().filter(x=>x).length+' cevap okundu — kontrol et'}
 $('tb').onclick=()=>parse($('tx').value);
 $('kc').onclick=()=>{key=C.map(()=>Array(20).fill(''));sv();kgrid()};
-$('pf').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;
-if(fl.type=='text/plain'){parse(await fl.text());return}
-$('km').textContent='PDF okunuyor…';
-try{if(!window.pdfjsLib){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/pdf.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js'}
-const d=await pdfjsLib.getDocument({data:await fl.arrayBuffer()}).promise;let t='';
-for(let p=1;p<=d.numPages;p++){const pg=await d.getPage(p),c=await pg.getTextContent();t+=c.items.map(i=>i.str).join(' ')+'\n'}
-if(t.trim().length<10)$('km').textContent='PDF’de metin yok (taranmış). Optik kağıt fotoğrafı ya da elle giriş kullan.';else{$('tx').value=t;parse(t)}}
-catch(err){$('km').textContent='PDF açılamadı; metni yapıştır ya da elle gir.'}};
+const abs=p=>new URL(p,location.href).href,js=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function pdfLib(){if(!window.pdfjsLib){await js('vendor/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js'}}
+let ocrW=null;
+async function ocr(src){if(!window.Tesseract)await js('vendor/ocr/tesseract.min.js');
+if(!ocrW)ocrW=await Tesseract.createWorker('tur',1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr/tesseract-core-simd-lstm.wasm.js'),langPath:abs('vendor/ocr'),cacheMethod:'none'});
+await ocrW.setParameters({tessedit_pageseg_mode:'6'});return ocrFix((await ocrW.recognize(src)).data.text)}
+const ocrFix=t=>t.replace(/(?<!\p{L})([A-D])\1+(?!\p{L})/giu,(_,x)=>x.toUpperCase()); /* OCR: "Cc", "CcC" → C */
+async function toCanvas(fl){const u=URL.createObjectURL(fl);try{const im=new Image();im.src=u;await im.decode();
+const z=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight))*Math.max(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+c.width=Math.round(im.naturalWidth*z);c.height=Math.round(im.naturalHeight*z);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}}
+const pdfLines=tc=>{const g=new Map();tc.items.forEach(i=>{if(!i.str.trim())return;const y=Math.round(i.transform[5]/3);if(!g.has(y))g.set(y,[]);g.get(y).push(i)});
+return[...g.keys()].sort((a,b)=>b-a).map(y=>g.get(y).sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')).join('\n')};
+$('pf').onchange=async e=>{const fs=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}));e.target.value='';if(!fs.length)return;
+const all=[];let bad=0;
+for(const[i,fl]of fs.entries()){const say=x=>$('km').textContent=(fs.length>1?`${i+1}/${fs.length} · `:'')+fl.name+': '+x;
+try{if(fl.type=='text/plain'||/\.txt$/i.test(fl.name))all.push(await fl.text());
+else if(fl.type=='application/pdf'||/\.pdf$/i.test(fl.name)){say('PDF okunuyor…');await pdfLib();const d=await pdfjsLib.getDocument({data:await fl.arrayBuffer()}).promise;
+for(let p=1;p<=d.numPages;p++){const pg=await d.getPage(p);let t=pdfLines(await pg.getTextContent());
+if(t.replace(/\s/g,'').length<10){say(`sayfa ${p}/${d.numPages} yazı tanınıyor…`);const vp=pg.getViewport({scale:2.5}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;t=await ocr(cv)}
+all.push(t)}}
+else if(/^image\//.test(fl.type)||/\.(png|jpe?g)$/i.test(fl.name)){say('yazı tanınıyor…');all.push(await ocr(await toCanvas(fl)))}
+else bad++}catch(err){console.error(err);bad++}}
+const t=all.join('\n');$('tx').value=t;
+if(t.replace(/\s/g,'').length<5){$('km').textContent='Dosyalarda okunabilir yazı bulunamadı; metni yapıştır ya da elle gir.';return}
+parse(t);if(bad)$('km').textContent+=` · ${bad} dosya okunamadı`};
 
 /* optik okuma */
 const cv=$('cv'),ctx=cv.getContext('2d');
