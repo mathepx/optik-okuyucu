@@ -215,6 +215,14 @@ test('progress is empty with one exam; matches students by name across exams', (
   assert.strictEqual(ali.lgs.length, 2);
   assert.ok(ali.lgs[0] > ali.lgs[1]);
 });
+test('progress uses each exam\'s own LGS settings (exam.lgs), not one shared setting', () => {
+  const e1 = fixtureExam(), e2 = { ...fixtureExam(), id: 'y', name: 'Deneme 2', date: '2026-12-20' };
+  e2.lgs = Sinav.national(e2.key).map(x => ({ ...x })); e2.lgs[0].sd *= 3;
+  const p = Rapor.progress({ exams: [e1, e2] }, true);
+  const ece = p.students.find(s => s.name === 'Ece');
+  assert.strictEqual(ece.lgs[1], Sinav.lgs(e2.key, e2.rows[1].a, true, Sinav.national(e2.key, e2.lgs)));
+  assert.strictEqual(ece.lgs[0], Sinav.lgs(e1.key, e1.rows[1].a, true));
+});
 test('report HTML renders every section without throwing and escapes names', () => {
   const ex = fixtureExam(); ex.rows[0].name = '<b>x</b>';
   for (const h of [Rapor.ozet(ex, true), Rapor.siralama(ex, true), Rapor.sorular(ex), Rapor.karne(ex, 0, true), Rapor.karneler(ex, true)]) {

@@ -40,10 +40,10 @@ function wrongList(ex, i) {
   C.forEach((_, c) => { for (let q = 0; q < 20; q++) { const kv = ex.key[c][q], v = a[c][q]; if (kv && v && v !== '*' && v !== kv) out.push({ c, q, given: v, correct: kv }) } });
   return out;
 }
-function progress(db, neg, over) {
+function progress(db, neg) {
   const ex = [...db.exams].filter(e => e.rows.length).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   if (ex.length < 2) return null;
-  const lg = ex.map(e => { const nat = S.national(e.key, over); return e.rows.map(r => ({ k: S.nameKey(r.name), name: r.name, v: S.lgs(e.key, r.a, neg, nat), net: S.score(e.key, r.a, neg).T })) });
+  const lg = ex.map(e => { const nat = S.national(e.key, e.lgs); return e.rows.map(r => ({ k: S.nameKey(r.name), name: r.name, v: S.lgs(e.key, r.a, neg, nat), net: S.score(e.key, r.a, neg).T })) });
   const names = new Map(); lg.flat().forEach(x => { if (!names.has(x.k)) names.set(x.k, x.name) });
   return {
     exams: ex.map((e, j) => ({ name: e.name, date: e.date, n: e.rows.length, lgs: mean(lg[j].map(x => x.v)), net: mean(lg[j].map(x => x.net)) })),
@@ -90,8 +90,8 @@ function karne(ex, i, neg, nat) {
   return h + '</div>';
 }
 const karneler = (ex, neg, nat) => ex.rows.map((_, i) => karne(ex, i, neg, nat)).join('') || '<p class="mu">Bu sınavda henüz sonuç yok.</p>';
-function gelisim(db, neg, over) {
-  const p = progress(db, neg, over);
+function gelisim(db, neg) {
+  const p = progress(db, neg);
   if (!p) return '<p class="mu">Gelişim için en az iki sınavın sonucu gerekir. Üstteki çubuktan yeni sınav ekleyebilirsin.</p>';
   let h = '<h3>Sınıf ortalaması</h3><table class="rt"><tr><th>Sınav</th><th>Tarih</th><th>Öğrenci</th><th>Ort. net</th><th>Ort. LGS*</th><th style="width:35%"></th></tr>' +
     p.exams.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(e.date)}</td><td>${e.n}</td><td>${f2(e.net)}</td><td><b>${f1(e.lgs)}</b></td><td class="bars">${bar(e.lgs - 100, 400, 'b1')}</td></tr>`).join('') + '</table>';

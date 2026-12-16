@@ -2,7 +2,7 @@
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const neg = () => db.neg !== false;
-const saveDb = () => { if (!Sinav.save(localStorage, db)) alert('Depolama dolu — eski sınavları sil.') };
+const saveDb = () => { const ok = Sinav.save(localStorage, db); if (!ok) alert('Depolama dolu — eski sınavları sil.'); return ok };
 
 /* ---------- sınav çubuğu ---------- */
 function exbar() {
@@ -20,7 +20,8 @@ $('exd').onclick = () => {
 
 /* ---------- toplu okuma ---------- */
 let mode = 0, items = [], open = -1, rvG = null, rvImg = null, pts = [], drag = -1, rvR = null;
-[0, 1].forEach(i => $('m' + i).onclick = () => { mode = i; $('m0').classList.toggle('on', !i); $('m1').classList.toggle('on', !!i) });
+const setMode = i => { mode = i; $('m0').classList.toggle('on', !i); $('m1').classList.toggle('on', !!i) };
+[0, 1].forEach(i => $('m' + i).onclick = () => setMode(i));
 const camName = n => /^(img|dsc|pxl|photo|scan|screenshot|whatsapp|iog|\d{6,})/i.test(n);
 function defaultName(it, i) {
   const byNo = Sinav.nameFor(db.sinif, it.r && it.r.no);
@@ -67,16 +68,21 @@ $('ph').onchange = async e => {
     } else add.push({ file: f, label: f.name });
     if (mode === 1) break;
   }
-  if (mode === 1) return readKey(add[0]);
-  const start = items.length; items.push(...add); list();
+  if (mode === 1) {
+    if (key.flat().some(x => x) && !confirm('Bu sınavın cevap anahtarı dolu. Seçilen kağıt yeni anahtar olsun mu?')) { $('rm').textContent = 'Anahtar değiştirilmedi.'; return }
+    return readKey(add[0]);
+  }
+  const start = items.length; items.push(...add); list(); $('ph').disabled = true;
   const t0 = performance.now();
+  try {
   for (let i = start; i < items.length; i++) {
     const it = items[i]; if (it.r) continue;
     $('rm').textContent = `${i - start + 1}/${items.length - start} okunuyor…`;
     await new Promise(r => setTimeout(r, 0));
-    try { const g = Optik.toGray(await sourceImage(it), 1600); it.r = Optik.read(g) } catch (err) { it.r = { ok: false, why: 'Görsel açılamadı.', warn: [] } }
+    try { const g = Optik.toGray(await sourceImage(it), 1600); it.r = Optik.read(g); if (it.r.ok && it.r.kitapcik && it.r.kitapcik !== 'A') it.r.warn.push(`Kitapçık ${it.r.kitapcik}: tek anahtarla puanlanır`) } catch (err) { it.r = { ok: false, why: 'Görsel açılamadı.', warn: [] } }
     it.name = defaultName(it, i - start); list();
   }
+  } finally { $('ph').disabled = false }
   const done = items.slice(start), bad = done.filter(it => !it.r.ok).length, wn = done.filter(it => it.r.ok && it.r.warn.length).length;
   $('rm').textContent = `${done.length} kağıt ${((performance.now() - t0) / 1000).toFixed(1)} sn'de okundu: ${done.length - bad - wn} ✓` + (wn ? `, ${wn} ⚠ (incele)` : '') + (bad ? `, ${bad} ✗` : '') + '.';
 };
@@ -85,14 +91,16 @@ async function readKey(it) {
   try {
     const r = Optik.read(Optik.toGray(await sourceImage(it), 1600));
     if (!r.ok) { $('rm').textContent = 'Anahtar okunamadı: ' + r.why; return }
-    key = r.ans.map(c => c.map(x => x === '*' ? '' : x)); sv(); kgrid();
+    key = r.ans.map(c => c.map(x => x === '*' ? '' : x)); sv(); kgrid(); setMode(0);
     $('rm').textContent = `${key.flat().filter(x => x).length} cevap anahtara aktarıldı` + (r.warn.length ? ` (${r.warn.length} uyarı: ${r.warn.slice(0, 3).join(', ')})` : '') + ' — 1. sekmede kontrol et.';
   } catch (err) { $('rm').textContent = 'Görsel açılamadı.' }
 }
 $('sall').onclick = () => {
   const ex = exam(); let n = 0;
-  items.forEach(it => { if (!ready(it)) return; const name = Sinav.uniqueName(ex.rows, (it.name || '').trim() || `Öğrenci ${ex.rows.length + 1}`); ex.rows.push({ name, no: it.r.no || '', a: it.r.ans, k: it.r.kitapcik || '' }); it.saved = true; it.name = name; n++ });
-  saveDb(); exbar(); list();
+  const before = ex.rows.length, took = [];
+  items.forEach(it => { if (!ready(it)) return; took.push(it); const name = Sinav.uniqueName(ex.rows, (it.name || '').trim() || `Öğrenci ${ex.rows.length + 1}`); ex.rows.push({ name, no: it.r.no || '', a: it.r.ans, k: it.r.kitapcik || '' }); n++ });
+  if (!saveDb()) { ex.rows.length = before; $('rm').textContent = 'Kaydedilemedi: depolama dolu. Eski sınavları silip tekrar dene.'; return }
+  took.forEach(it => it.saved = true); exbar(); list();
   const left = items.filter(it => it.r && it.r.ok && !it.saved).length;
   $('rm').textContent = `${n} kağıt “${ex.name}” sınavına kaydedildi.` + (left ? ` ${left} kağıt incelenmeyi bekliyor (⚠).` : '');
 };
@@ -141,7 +149,7 @@ $('sl').onchange = async e => {
 $('slc').onclick = () => { if (confirm('Sınıf listesi kaldırılsın mı?')) { db.sinif = []; saveDb(); slInfo() } };
 
 /* ---------- sonuçlar ---------- */
-const nat = () => Sinav.national(key, db.lgs);
+const nat = () => Sinav.national(key, exam().lgs); // her sınavın kendi ayarı
 function res() {
   const ex = exam(), n = neg();
   $('nt').checked = n;
@@ -156,9 +164,9 @@ function lgsTable() {
   const v = nat();
   $('lgt').innerHTML = '<tr><th>Ders</th><th>Soru</th><th>Türkiye ort. (net)</th><th>Std. sapma</th></tr>' + C.map((c, i) => { const k = key[i].filter(x => x).length;
     return `<tr><td>${c}</td><td>${k}</td><td><input type="number" step="0.1" data-c="${i}" data-f="mean" value="${v[i].mean.toFixed(2)}"${k ? '' : ' disabled'}></td><td><input type="number" step="0.1" min="0.1" data-c="${i}" data-f="sd" value="${v[i].sd.toFixed(2)}"${k ? '' : ' disabled'}></td></tr>` }).join('');
-  $('lgt').querySelectorAll('input').forEach(e => e.onchange = () => { const cur = nat(); db.lgs = cur.map(x => ({ ...x })); db.lgs[+e.dataset.c][e.dataset.f] = +e.value; saveDb(); res() });
+  $('lgt').querySelectorAll('input').forEach(e => e.onchange = () => { const cur = nat(); exam().lgs = cur.map(x => ({ ...x })); exam().lgs[+e.dataset.c][e.dataset.f] = +e.value; saveDb(); res() });
 }
-$('lgr').onclick = () => { db.lgs = null; saveDb(); res() };
+$('lgr').onclick = () => { exam().lgs = null; saveDb(); res() };
 $('nt').onchange = () => { db.neg = $('nt').checked; saveDb(); res() };
 $('cl').onclick = () => { if (confirm(`“${exam().name}” sınavındaki tüm sonuçlar silinsin mi?`)) { exam().rows = []; saveDb(); exbar(); res() } };
 $('ex').onclick = () => {
@@ -171,7 +179,7 @@ $('ex').onclick = () => {
 exbar(); slInfo(); list();
 
 /* ---------- rapor ---------- */
-let rsec = 'ozet', rstu = 0;
+let rsec = 'ozet', rstu = 0, rall = false;
 function rapor() {
   const ex = exam(), n = neg(), nt = nat();
   const tabs = [['ozet', 'Özet'], ['siralama', 'Sıralama'], ['sorular', 'Sorular'], ['karne', 'Karneler'], ['gelisim', 'Gelişim']];
@@ -179,14 +187,14 @@ function rapor() {
   if (rsec === 'ozet') body = Rapor.ozet(ex, n, nt);
   else if (rsec === 'siralama') body = Rapor.siralama(ex, n, nt);
   else if (rsec === 'sorular') body = Rapor.sorular(ex);
-  else if (rsec === 'gelisim') body = Rapor.gelisim(db, n, db.lgs);
+  else if (rsec === 'gelisim') body = Rapor.gelisim(db, n);
   else { rstu = Math.min(rstu, Math.max(0, ex.rows.length - 1));
-    body = ex.rows.length ? `<div class="noprint row"><select id="rks">${ex.rows.map((r, i) => `<option value="${i}"${i === rstu ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select><button id="rka">Tüm karneleri yazdır</button></div>` + Rapor.karne(ex, rstu, n, nt) : '<p class="mu">Bu sınavda henüz sonuç yok.</p>' }
+    body = ex.rows.length ? `<div class="noprint row"><select id="rks">${ex.rows.map((r, i) => `<option value="${i}"${i === rstu ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select><button id="rka">${rall ? 'Tek karneye dön' : 'Tüm karneleri göster / yazdır'}</button></div>` + (rall ? Rapor.karneler(ex, n, nt) : Rapor.karne(ex, rstu, n, nt)) : '<p class="mu">Bu sınavda henüz sonuç yok.</p>' }
   $('rp').innerHTML = `<div class="card noprint"><div class="row rtabs">${tabs.map(([k, t]) => `<button data-r="${k}" class="${k === rsec ? 'on' : ''}">${t}</button>`).join('')}</div><button id="rpp" class="p">Yazdır / PDF</button></div><div class="card rapor">${body}</div>`;
-  $('rp').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rsec = b.dataset.r; rapor() });
+  $('rp').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rsec = b.dataset.r; rall = false; rapor() });
   $('rpp').onclick = () => yazdir();
-  if ($('rks')) $('rks').onchange = e => { rstu = +e.target.value; rapor() };
-  if ($('rka')) $('rka').onclick = () => { $('rp').querySelector('.rapor').innerHTML = Rapor.karneler(ex, n, nt); yazdir(); setTimeout(rapor, 1500) };
+  if ($('rks')) $('rks').onchange = e => { rstu = +e.target.value; rall = false; rapor() };
+  if ($('rka')) $('rka').onclick = () => { rall = !rall; rapor(); if (rall) yazdir() };
 }
 function yazdir() { document.title = `${exam().name} – rapor`; window.print() }
 window.rapor = rapor;
